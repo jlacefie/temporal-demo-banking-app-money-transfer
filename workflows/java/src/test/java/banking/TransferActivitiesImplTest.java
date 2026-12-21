@@ -1,5 +1,7 @@
 package banking;
 
+import banking.Transfers.BankConfirmation;
+import banking.Transfers.BankRequest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -60,7 +62,7 @@ class TransferActivitiesImplTest {
 
     @Test
     void aDepositReturnsTheBanksConfirmationId() {
-        assertEquals("CONF-42", activities.deposit("key-1", 10).chargeId());
+        assertEquals("CONF-42", activities.deposit(new BankRequest("ACC-002", 10, "key-1")).confirmationId());
         assertTrue(lastRequest.get().startsWith("/api/internal/bank/deposit/"));
         // The test environment reports attempt 0, so the attempt number is checked
         // end to end instead: the app's server refuses an attempt below 1.
@@ -69,11 +71,20 @@ class TransferActivitiesImplTest {
     }
 
     @Test
+    void anUndoSendsTheWithdrawalsConfirmationId() {
+        reply = "{\"status\":\"ok\",\"confirmation_id\":\"CONF-U\"}";
+
+        assertEquals("CONF-U", activities.undoWithdraw(new BankConfirmation("CONF-W")).confirmationId());
+        assertTrue(lastRequest.get().startsWith("/api/internal/bank/undo-withdraw/"));
+        assertTrue(lastRequest.get().contains("\"withdrawal_id\":\"CONF-W\""));
+    }
+
+    @Test
     void aBankOutageIsRetried() {
         status = 503;
         reply = "{\"detail\":\"Withdraw API unavailable\"}";
 
-        var failure = failureOf(() -> activities.withdraw("key-1", 10));
+        var failure = failureOf(() -> activities.withdraw(new BankRequest("ACC-001", 10, "key-1")));
 
         assertFalse(failure.isNonRetryable());
         assertEquals("Withdraw API unavailable", failure.getOriginalMessage());
@@ -84,7 +95,7 @@ class TransferActivitiesImplTest {
         status = 422;
         reply = "{\"detail\":\"Account is invalid\"}";
 
-        var failure = failureOf(() -> activities.deposit("key-1", 10));
+        var failure = failureOf(() -> activities.deposit(new BankRequest("ACC-002", 10, "key-1")));
 
         assertTrue(failure.isNonRetryable());
         assertEquals("Account is invalid", failure.getOriginalMessage());
@@ -95,6 +106,6 @@ class TransferActivitiesImplTest {
         status = 502;
         reply = "<html>Bad Gateway</html>";
 
-        assertFalse(failureOf(() -> activities.withdraw("key-1", 10)).isNonRetryable());
+        assertFalse(failureOf(() -> activities.withdraw(new BankRequest("ACC-001", 10, "key-1"))).isNonRetryable());
     }
 }

@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base32"
 	"net/http"
 	"time"
 )
@@ -15,20 +17,26 @@ import (
 //   - Invalid Account: deposit answers 422 on every attempt. Activities don't
 //     retry a 4xx, so the Workflow undoes the withdraw.
 //   - Every other scenario, and a transfer the server doesn't know: success.
+//   - Undo withdraw always succeeds.
 //
 // It keeps no counters: each answer depends only on the request, so browsers
-// and retries can't affect each other.
+// and retries can't affect each other. Like a real bank's API, it gives a
+// retried call with the same idempotency key the same confirmation ID.
 
 func (s *Server) registerInternalBank(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/internal/bank/withdraw/{workflow_id}", s.bankWithdraw)
 	mux.HandleFunc("POST /api/internal/bank/deposit/{workflow_id}", s.bankDeposit)
+	mux.HandleFunc("POST /api/internal/bank/undo-withdraw/{workflow_id}", s.bankUndoWithdraw)
 }
 
 // bankRequest is what the Activities post. Attempt is the Activity's attempt
-// number, starting at 1. Amount and IdempotencyKey make the call look like a
-// real bank's; the fake bank doesn't use them.
+// number, starting at 1. IdempotencyKey picks the confirmation ID. Account,
+// Amount and WithdrawalID (the withdrawal an undo reverses) make the call look
+// like a real bank's; the fake bank doesn't use them.
 type bankRequest struct {
+	Account        string  `json:"account"`
 	Amount         float64 `json:"amount"`
+	WithdrawalID   string  `json:"withdrawal_id"`
 	Attempt        int     `json:"attempt"`
 	IdempotencyKey string  `json:"idempotency_key"`
 }
@@ -45,11 +53,11 @@ func (s *Server) bankWithdraw(w http.ResponseWriter, r *http.Request) {
 		writeDetail(w, http.StatusServiceUnavailable, "Withdraw API unavailable")
 		return
 	}
-	bankOK(w)
+	bankOK(w, "withdraw", req.IdempotencyKey)
 }
 
 func (s *Server) bankDeposit(w http.ResponseWriter, r *http.Request) {
-	_, scenario, ok := s.bankCall(w, r)
+	req, scenario, ok := s.bankCall(w, r)
 	if !ok {
 		return
 	}
@@ -57,7 +65,15 @@ func (s *Server) bankDeposit(w http.ResponseWriter, r *http.Request) {
 		writeDetail(w, http.StatusUnprocessableEntity, "Account is invalid")
 		return
 	}
-	bankOK(w)
+	bankOK(w, "deposit", req.IdempotencyKey)
+}
+
+func (s *Server) bankUndoWithdraw(w http.ResponseWriter, r *http.Request) {
+	req, _, ok := s.bankCall(w, r)
+	if !ok {
+		return
+	}
+	bankOK(w, "undo-withdraw", req.IdempotencyKey)
 }
 
 // bankCall reads the request and returns the transfer's scenario, empty for a
@@ -86,9 +102,17 @@ func (s *Server) bankCall(w http.ResponseWriter, r *http.Request) (bankRequest, 
 	return req, scenario, true
 }
 
-func bankOK(w http.ResponseWriter) {
+// bankOK answers a successful call with a confirmation ID. The same operation
+// and idempotency key always give the same ID; a call without a key gets a
+// random one.
+func bankOK(w http.ResponseWriter, operation, idempotencyKey string) {
+	id := rand.Text()
+	if idempotencyKey != "" {
+		sum := sha256.Sum256([]byte(operation + ":" + idempotencyKey))
+		id = base32.StdEncoding.EncodeToString(sum[:])
+	}
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status":          "ok",
-		"confirmation_id": "CONF-" + rand.Text()[:10],
+		"confirmation_id": "CONF-" + id[:10],
 	})
 }

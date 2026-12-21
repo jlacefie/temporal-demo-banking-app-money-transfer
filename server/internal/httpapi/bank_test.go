@@ -44,7 +44,9 @@ func TestTheBankAnswersPerScenario(t *testing.T) {
 			{"withdraw", 1, 503, down}, {"withdraw", 2, 503, down}, {"withdraw", 3, 503, down},
 			{"withdraw", 4, 503, down}, {"withdraw", 5, 200, ""}, {"withdraw", 6, 200, ""}, {"deposit", 1, 200, ""},
 		}},
-		{"invalid_account", []call{{"withdraw", 1, 200, ""}, {"deposit", 1, 422, invalid}, {"deposit", 2, 422, invalid}}},
+		{"invalid_account", []call{
+			{"withdraw", 1, 200, ""}, {"deposit", 1, 422, invalid}, {"deposit", 2, 422, invalid}, {"undo-withdraw", 1, 200, ""},
+		}},
 	}
 	for _, c := range cases {
 		t.Run(c.scenario, func(t *testing.T) {
@@ -59,14 +61,30 @@ func TestTheBankAnswersPerScenario(t *testing.T) {
 				}
 				var reply bankReply
 				r.json(t, &reply)
-				if k.status == 200 && k.op == "deposit" && reply.ConfirmationID == "" {
-					t.Errorf("deposit attempt %d: no confirmation ID in %s", k.attempt, r.body)
+				if k.status == 200 && reply.ConfirmationID == "" {
+					t.Errorf("%s attempt %d: no confirmation ID in %s", k.op, k.attempt, r.body)
 				}
 				if reply.Detail != k.detail {
 					t.Errorf("%s attempt %d: detail %q, want %q", k.op, k.attempt, reply.Detail, k.detail)
 				}
 			}
 		})
+	}
+}
+
+func TestARetryWithTheSameKeyGetsTheSameConfirmation(t *testing.T) {
+	a := newApp(t)
+	wf := a.browser().startTransfer().WorkflowID
+	confirmation := func(op string, attempt int) string {
+		var reply bankReply
+		a.bankCall(op, wf, attempt).json(t, &reply)
+		return reply.ConfirmationID
+	}
+	if first, retry := confirmation("withdraw", 1), confirmation("withdraw", 2); first != retry {
+		t.Errorf("withdraw gave %s, then %s on retry", first, retry)
+	}
+	if withdraw, deposit := confirmation("withdraw", 1), confirmation("deposit", 1); withdraw == deposit {
+		t.Errorf("withdraw and deposit both gave %s", withdraw)
 	}
 }
 
@@ -153,7 +171,7 @@ func TestTheBankIsntOnThePublicPort(t *testing.T) {
 	a := newApp(t)
 	b := a.browser()
 	wf := b.startTransfer().WorkflowID
-	for _, op := range []string{"withdraw", "deposit"} {
+	for _, op := range []string{"withdraw", "deposit", "undo-withdraw"} {
 		r := b.post("/api/internal/bank/"+op+"/"+wf, map[string]any{"amount": 10, "attempt": 1})
 		if r.status != 404 {
 			t.Errorf("public %s: %d, want 404", op, r.status)

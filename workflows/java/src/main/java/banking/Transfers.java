@@ -4,16 +4,18 @@ package banking;
 public final class Transfers {
     private Transfers() {}
 
+    /** What the app sends to start a transfer. */
     public record TransferInput(double amount, String fromAccount, String toAccount) {}
 
-    public record DepositResponse(String chargeId) {}
+    /** A withdraw or deposit at the bank. The idempotency key lets the bank spot a retried call. */
+    public record BankRequest(String account, double amount, String idempotencyKey) {}
 
-    public record TransferOutput(DepositResponse depositResponse) {}
+    /** The bank's record of a withdraw, deposit or undo. */
+    public record BankConfirmation(String confirmationId) {}
 
-    public record TransferStatus(
-            int progressPercentage,
-            String transferState,
-            String workflowStatus,
-            DepositResponse chargeResult,
-            int approvalTime) {}
+    /** What a finished transfer returns: the bank's confirmation for each side. */
+    public record TransferResult(String withdrawalId, String depositId) {}
+
+    /** What the transferStatus Query returns. */
+    public record TransferStatus(String step, String state, int approvalSeconds) {}
 }

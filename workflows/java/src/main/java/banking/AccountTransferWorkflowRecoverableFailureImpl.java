@@ -1,8 +1,9 @@
 package banking;
 
-import banking.Transfers.DepositResponse;
+import banking.Transfers.BankConfirmation;
+import banking.Transfers.BankRequest;
 import banking.Transfers.TransferInput;
-import banking.Transfers.TransferOutput;
+import banking.Transfers.TransferResult;
 import io.temporal.workflow.Workflow;
 
 public class AccountTransferWorkflowRecoverableFailureImpl implements AccountTransferWorkflowRecoverableFailure {
@@ -14,11 +15,12 @@ public class AccountTransferWorkflowRecoverableFailureImpl implements AccountTra
             Workflow.newActivityStub(TransferActivities.class, AccountTransferWorkflowImpl.ACTIVITY_OPTIONS);
 
     @Override
-    public TransferOutput transfer(TransferInput input) {
+    public TransferResult transfer(TransferInput input) {
         String idempotencyKey = Workflow.randomUUID().toString();
 
         activities.validate(input);
-        activities.withdraw(idempotencyKey, input.amount());
+        BankConfirmation withdrawal = activities.withdraw(
+                new BankRequest(input.fromAccount(), input.amount(), idempotencyKey));
 
         // A plain exception fails the Workflow Task, not the Workflow, so the
         // transfer stays Running and Temporal retries the task until the code is fixed.
@@ -26,8 +28,10 @@ public class AccountTransferWorkflowRecoverableFailureImpl implements AccountTra
             throw new IllegalStateException("Simulated bug - fix me!");
         }
 
-        DepositResponse depositResponse = activities.deposit(idempotencyKey, input.amount());
-        activities.sendNotification();
-        return new TransferOutput(depositResponse);
+        BankConfirmation deposit = activities.deposit(
+                new BankRequest(input.toAccount(), input.amount(), idempotencyKey));
+        TransferResult result = new TransferResult(withdrawal.confirmationId(), deposit.confirmationId());
+        activities.sendNotification(result);
+        return result;
     }
 }

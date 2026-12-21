@@ -1,7 +1,7 @@
 package banking;
 
 import banking.Transfers.TransferInput;
-import banking.Transfers.TransferOutput;
+import banking.Transfers.TransferResult;
 import io.temporal.workflow.WorkflowInterface;
 import io.temporal.workflow.WorkflowMethod;
 
@@ -9,5 +9,5 @@ import io.temporal.workflow.WorkflowMethod;
 @WorkflowInterface
 public interface AccountTransferWorkflowRecoverableFailure {
     @WorkflowMethod
-    TransferOutput transfer(TransferInput input);
+    TransferResult transfer(TransferInput input);
 }

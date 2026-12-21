@@ -1,5 +1,6 @@
 package banking;
 
+import banking.Transfers.BankRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -39,34 +40,43 @@ public class BankClient {
         this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/$", "");
     }
 
-    /** Takes the amount out of the sending account. */
-    public void withdraw(String transferId, double amount, String idempotencyKey, int attempt) {
-        call("withdraw", transferId, amount, idempotencyKey, attempt);
+    /** Takes the amount out of the request's account and returns the bank's confirmation ID. */
+    public String withdraw(String transferId, BankRequest request, int attempt) {
+        return call("withdraw", transferId, Map.of(
+                "account", request.account(), "amount", request.amount(),
+                "idempotency_key", request.idempotencyKey(), "attempt", attempt));
     }
 
-    /** Puts the amount in the receiving account and returns the bank's confirmation ID. */
-    public String deposit(String transferId, double amount, String idempotencyKey, int attempt) {
-        return call("deposit", transferId, amount, idempotencyKey, attempt).path("confirmation_id").asText();
+    /** Puts the amount in the request's account and returns the bank's confirmation ID. */
+    public String deposit(String transferId, BankRequest request, int attempt) {
+        return call("deposit", transferId, Map.of(
+                "account", request.account(), "amount", request.amount(),
+                "idempotency_key", request.idempotencyKey(), "attempt", attempt));
     }
 
-    private JsonNode call(String operation, String transferId, double amount, String idempotencyKey, int attempt) {
+    /** Reverses the withdrawal with this confirmation ID and returns the bank's confirmation ID for the reversal. */
+    public String undoWithdraw(String transferId, String withdrawalId, int attempt) {
+        // The withdrawal's ID is the key: undoing the same withdrawal twice is one reversal.
+        return call("undo-withdraw", transferId, Map.of(
+                "withdrawal_id", withdrawalId, "idempotency_key", withdrawalId, "attempt", attempt));
+    }
+
+    private String call(String operation, String transferId, Map<String, Object> body) {
         if (baseUrl.isEmpty()) {
             throw new BankException(503, "BANKING_BACKEND_URL isn't set, so the bank can't be reached");
         }
         try {
-            String body = JSON.writeValueAsString(Map.of(
-                    "amount", amount, "attempt", attempt, "idempotency_key", idempotencyKey));
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/api/internal/bank/" + operation + "/" + transferId))
                     .timeout(Duration.ofSeconds(4))
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             JsonNode reply = parse(response.body());
             if (response.statusCode() >= 400) {
                 throw new BankException(response.statusCode(), reply.path("detail").asText("The bank refused the " + operation));
             }
-            return reply;
+            return reply.path("confirmation_id").asText();
         } catch (IOException e) {
             throw new BankException(503, "The bank can't be reached: " + e.getMessage());
         } catch (InterruptedException e) {

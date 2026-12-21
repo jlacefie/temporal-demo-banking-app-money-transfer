@@ -272,3 +272,7 @@ uv run python -m banking_workflows.codec_server                                 
 Click the **Scenario:** button in the top-right corner to configure:
 - **Scenario**: Happy Path, Advanced Visibility, Human-in-the-Loop, API Downtime, Bug in Workflow, Invalid Account
 - **Presentation**: Simple (each step's service and attempt count) or Detailed (adds each step's result and error messages)
+
+## How the Workflow code was written
+
+The Workflow and Activity code is written and reviewed with [Claude Code](https://claude.com/claude-code) and Temporal's [temporal-developer skill](https://github.com/temporalio/skill-temporal-developer), which gives Claude Temporal's best practices for each SDK: determinism, error handling and retries, the saga pattern, and replay testing. If you change the Workflows with an AI assistant, load that skill first.

@@ -1,7 +1,7 @@
 package banking;
 
 import banking.Transfers.TransferInput;
-import banking.Transfers.TransferOutput;
+import banking.Transfers.TransferResult;
 import banking.Transfers.TransferStatus;
 import io.temporal.workflow.QueryMethod;
 import io.temporal.workflow.SignalMethod;
@@ -12,7 +12,7 @@ import io.temporal.workflow.WorkflowMethod;
 @WorkflowInterface
 public interface AccountTransferWorkflow {
     @WorkflowMethod
-    TransferOutput transfer(TransferInput input);
+    TransferResult transfer(TransferInput input);
 
     /** A bank employee approves a transfer that's over the approval limit. */
     @SignalMethod(name = "approveTransfer")
