@@ -73,8 +73,8 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *session.S
 }
 
 // deny takes the transfer off the pending approvals and sends nothing: the
-// Workflow waits out its approval time and fails with ApprovalTimeout, and the
-// withdrawal isn't reversed. The denial ends the transfer's stream at once; its
+// Workflow waits out its approval time and fails with ApprovalTimeout. The
+// approval comes before the withdrawal, so no money has moved. The denial ends the transfer's stream at once; its
 // place among the open transfers is freed when the Worker reports the timeout.
 func (s *Server) deny(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	t, ok := s.pendingTransfer(w, r, sess)

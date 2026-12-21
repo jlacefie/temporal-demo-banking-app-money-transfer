@@ -35,9 +35,11 @@ public final class BankingWorker {
 
         WorkerFactory factory = WorkerFactory.newInstance(client);
         Worker worker = factory.newWorker(taskQueue);
-        worker.registerWorkflowImplementationTypes(AccountTransferWorkflow.class);
+        worker.registerWorkflowImplementationTypes(
+                AccountTransferWorkflowImpl.class, AccountTransferWorkflowRecoverableFailureImpl.class);
+        String backendUrl = System.getenv("BANKING_BACKEND_URL");
         worker.registerActivitiesImplementations(
-                new TransferActivitiesImpl(new BackendClient(System.getenv("BANKING_BACKEND_URL"))));
+                new TransferActivitiesImpl(new BackendClient(backendUrl), new BankClient(backendUrl)));
 
         factory.start();
         System.out.println("Java worker started, listening on task queue: " + taskQueue);

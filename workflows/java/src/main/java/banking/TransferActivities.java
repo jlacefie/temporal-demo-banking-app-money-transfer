@@ -8,9 +8,9 @@ import io.temporal.activity.ActivityInterface;
 public interface TransferActivities {
     String validate(TransferInput input);
 
-    String withdraw(String idempotencyKey, double amount, String workflowType);
+    String withdraw(String idempotencyKey, double amount);
 
-    DepositResponse deposit(String idempotencyKey, double amount, String workflowType);
+    DepositResponse deposit(String idempotencyKey, double amount);
 
     String sendNotification();
 
