@@ -15,13 +15,14 @@ interface StepDef {
   key: string
   label: string
   service: string
-  scenario?: Settings['scenario']
+  /** Shown only once the transfer reports this step, as approval only happens over the limit. */
+  onlyIfReported?: boolean
 }
 
 const WORKFLOW_STEPS: StepDef[] = [
   { key: 'validate', label: 'Validate transfer', service: 'Bank service' },
+  { key: 'approval_wait', label: 'Await approval', service: 'Signal from a bank employee', onlyIfReported: true },
   { key: 'withdraw', label: 'Withdraw funds', service: 'Bank service' },
-  { key: 'approval_wait', label: 'Await approval', service: 'Signal from a bank employee', scenario: 'human_in_the_loop' },
   { key: 'deposit', label: 'Deposit funds', service: 'Bank service' },
   { key: 'send_notification_success', label: 'Send notification', service: 'Notification service' },
 ]
@@ -57,7 +58,7 @@ export function TransferBackstage({
   const detailed = settings.presentation_mode === 'detailed'
   const steps = events.length
     ? toSteps(
-        WORKFLOW_STEPS.filter((s) => !s.scenario || s.scenario === settings.scenario),
+        WORKFLOW_STEPS.filter((s) => !s.onlyIfReported || events.some((e) => e.step === s.key)),
         events,
         detailed
       )

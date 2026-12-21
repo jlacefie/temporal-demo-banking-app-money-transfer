@@ -68,7 +68,8 @@ public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {
         }
 
         // Send notification
-        TransferResult result = new TransferResult(withdrawal.confirmationId(), deposit.confirmationId());
+        TransferResult result = new TransferResult(
+                withdrawal.confirmationId(), deposit.confirmationId());
         setStep("Send notification");
         activities.sendNotification(result);
         state = "finished";

@@ -2,10 +2,11 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { workflowSnippets } from '../data/workflowCode'
 import { PaneCollapseButton } from '../kit'
 import { stepState } from '../transferSteps'
-import type { CodeLanguage, TransferEvent } from '../types'
+import type { CodeLanguage, TransferEvent, TransferScenario } from '../types'
 
 interface TemporalCodeViewProps {
   events: TransferEvent[]
+  scenario: TransferScenario
   language: CodeLanguage
   onLanguageChange: (language: CodeLanguage) => void
 }
@@ -252,8 +253,10 @@ function tokenizeLine(text: string, syntax: Syntax): ReactNode[] {
   return parts
 }
 
-export function TemporalCodeView({ events, language, onLanguageChange }: TemporalCodeViewProps) {
-  const code = workflowSnippets[language]
+export function TemporalCodeView({ events, scenario, language, onLanguageChange }: TemporalCodeViewProps) {
+  const snippet = workflowSnippets[language]
+  const code =
+    scenario === 'bug_in_workflow' && snippet.bugLines ? { ...snippet, lines: snippet.bugLines } : snippet
   const approxLineCount = Math.round(code.lines.filter((line) => !line.isBlank).length / 10) * 10
   const preRef = useRef<HTMLPreElement>(null)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])

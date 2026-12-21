@@ -30,7 +30,8 @@ public class AccountTransferWorkflowRecoverableFailureImpl implements AccountTra
 
         BankConfirmation deposit = activities.deposit(
                 new BankRequest(input.toAccount(), input.amount(), idempotencyKey));
-        TransferResult result = new TransferResult(withdrawal.confirmationId(), deposit.confirmationId());
+        TransferResult result = new TransferResult(
+                withdrawal.confirmationId(), deposit.confirmationId());
         activities.sendNotification(result);
         return result;
     }

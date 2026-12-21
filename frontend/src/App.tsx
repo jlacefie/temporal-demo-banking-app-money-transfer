@@ -9,7 +9,7 @@ import { TransferReview } from './components/TransferReview'
 import { TransferTracker } from './components/TransferTracker'
 import { useCodeLanguage } from './hooks/useCodeLanguage'
 import { PaneCollapseButton, PaneLayout, PhoneFrame, useLiveEvents } from './kit'
-import { SCENARIOS } from './scenarios'
+import { SCENARIOS, sampleTransfer } from './scenarios'
 import type {
   Account,
   CreateTransferResponse,
@@ -18,6 +18,7 @@ import type {
   Settings,
   TemporalUiInfo,
   TransferEvent,
+  TransferScenario,
 } from './types'
 
 const DEFAULT_SETTINGS: Settings = {
@@ -78,10 +79,21 @@ function App() {
     TRANSFER_EVENTS,
   )
 
+  // Fills in the scenario's sample transfer, so each scenario runs in a few clicks.
+  const prefill = useCallback((scenario: TransferScenario) => {
+    const sample = sampleTransfer(scenario)
+    setFromAccount(sample.fromAccount)
+    setToAccount(sample.toAccount)
+    setAmount(sample.amount)
+  }, [])
+
   useEffect(() => {
     fetch('/api/settings')
       .then((r) => r.json())
-      .then((s) => setSettings((prev) => ({ ...prev, ...s })))
+      .then((s) => {
+        setSettings((prev) => ({ ...prev, ...s }))
+        prefill(s.scenario)
+      })
       .catch(() => {})
     fetch('/api/accounts')
       .then((r) => r.json())
@@ -93,19 +105,20 @@ function App() {
         if (data?.namespace_url) setTemporalUi(data)
       })
       .catch(() => {})
-  }, [])
+  }, [prefill])
 
-  const handleNewTransfer = useCallback(() => {
-    setTransferId(null)
-    setWorkflowId(null)
-    setTemporalWorkflowUrl(null)
-    setFromAccount('')
-    setToAccount('')
-    setAmount('')
-    setTransferError(null)
-    setScreen('accounts')
-    resetEvents()
-  }, [resetEvents])
+  const handleNewTransfer = useCallback(
+    (scenario: TransferScenario = settings.scenario) => {
+      setTransferId(null)
+      setWorkflowId(null)
+      setTemporalWorkflowUrl(null)
+      prefill(scenario)
+      setTransferError(null)
+      setScreen('accounts')
+      resetEvents()
+    },
+    [resetEvents, prefill, settings.scenario]
+  )
 
   const handleSaveSettings = useCallback(
     async (newSettings: Settings) => {
@@ -115,7 +128,7 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newSettings),
       })
-      handleNewTransfer()
+      handleNewTransfer(newSettings.scenario)
     },
     [handleNewTransfer]
   )
@@ -190,8 +203,7 @@ function App() {
           <TransferTracker
             events={events}
             finalStatus={finalStatus}
-            settings={settings}
-            onNewTransfer={handleNewTransfer}
+            onNewTransfer={() => handleNewTransfer()}
           />
         )
     }
@@ -302,6 +314,7 @@ function App() {
                 content: (
                   <TemporalCodeView
                     events={events}
+                    scenario={settings.scenario}
                     language={codeLanguage}
                     onLanguageChange={setCodeLanguage}
                   />
@@ -310,7 +323,7 @@ function App() {
             ]}
           />
         ) : (
-          <BankOperations settings={settings} />
+          <BankOperations />
         )}
       </main>
 
