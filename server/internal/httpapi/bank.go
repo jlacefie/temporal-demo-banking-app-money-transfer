@@ -25,7 +25,8 @@ func (s *Server) registerInternalBank(mux *http.ServeMux) {
 }
 
 // bankRequest is what the Activities post. Attempt is the Activity's attempt
-// number, starting at 1.
+// number, starting at 1. Amount and IdempotencyKey make the call look like a
+// real bank's; the fake bank doesn't use them.
 type bankRequest struct {
 	Amount         float64 `json:"amount"`
 	Attempt        int     `json:"attempt"`
@@ -41,7 +42,7 @@ func (s *Server) bankWithdraw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if scenario == "api_downtime" && req.Attempt <= apiDowntimeAttempts {
-		writeDetail(w, http.StatusServiceUnavailable, "Withdraw service unavailable")
+		writeDetail(w, http.StatusServiceUnavailable, "Withdraw API unavailable")
 		return
 	}
 	bankOK(w)

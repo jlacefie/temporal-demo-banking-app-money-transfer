@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // bankCall posts a withdraw or deposit to the fake bank on the internal port,
@@ -27,20 +28,23 @@ func TestTheBankAnswersPerScenario(t *testing.T) {
 		op      string
 		attempt int
 		status  int
+		detail  string // the message the Activity reports when the call fails
 	}
+	// The UI and the RUNBOOK show these messages.
+	const down, invalid = "Withdraw API unavailable", "Account is invalid"
 	cases := []struct {
 		scenario string
 		calls    []call
 	}{
-		{"happy_path", []call{{"withdraw", 1, 200}, {"deposit", 1, 200}}},
-		{"advanced_visibility", []call{{"withdraw", 1, 200}, {"deposit", 1, 200}}},
-		{"human_in_the_loop", []call{{"withdraw", 1, 200}, {"deposit", 1, 200}}},
-		{"bug_in_workflow", []call{{"withdraw", 1, 200}, {"deposit", 1, 200}}},
+		{"happy_path", []call{{"withdraw", 1, 200, ""}, {"deposit", 1, 200, ""}}},
+		{"advanced_visibility", []call{{"withdraw", 1, 200, ""}, {"deposit", 1, 200, ""}}},
+		{"human_in_the_loop", []call{{"withdraw", 1, 200, ""}, {"deposit", 1, 200, ""}}},
+		{"bug_in_workflow", []call{{"withdraw", 1, 200, ""}, {"deposit", 1, 200, ""}}},
 		{"api_downtime", []call{
-			{"withdraw", 1, 503}, {"withdraw", 2, 503}, {"withdraw", 3, 503}, {"withdraw", 4, 503},
-			{"withdraw", 5, 200}, {"withdraw", 6, 200}, {"deposit", 1, 200},
+			{"withdraw", 1, 503, down}, {"withdraw", 2, 503, down}, {"withdraw", 3, 503, down},
+			{"withdraw", 4, 503, down}, {"withdraw", 5, 200, ""}, {"withdraw", 6, 200, ""}, {"deposit", 1, 200, ""},
 		}},
-		{"invalid_account", []call{{"withdraw", 1, 200}, {"deposit", 1, 422}, {"deposit", 2, 422}}},
+		{"invalid_account", []call{{"withdraw", 1, 200, ""}, {"deposit", 1, 422, invalid}, {"deposit", 2, 422, invalid}}},
 	}
 	for _, c := range cases {
 		t.Run(c.scenario, func(t *testing.T) {
@@ -58,11 +62,23 @@ func TestTheBankAnswersPerScenario(t *testing.T) {
 				if k.status == 200 && k.op == "deposit" && reply.ConfirmationID == "" {
 					t.Errorf("deposit attempt %d: no confirmation ID in %s", k.attempt, r.body)
 				}
-				if k.status != 200 && reply.Detail == "" {
-					t.Errorf("%s attempt %d: no detail in %s", k.op, k.attempt, r.body)
+				if reply.Detail != k.detail {
+					t.Errorf("%s attempt %d: detail %q, want %q", k.op, k.attempt, reply.Detail, k.detail)
 				}
 			}
 		})
+	}
+}
+
+func TestTheBankWaitsBeforeItAnswers(t *testing.T) {
+	cfg := testConfig()
+	cfg.BankDelay = 50 * time.Millisecond
+	a := newAppWith(t, cfg)
+	wf := a.browser().startTransfer().WorkflowID
+	start := time.Now()
+	a.bankCall("withdraw", wf, 1)
+	if took := time.Since(start); took < cfg.BankDelay {
+		t.Errorf("answered after %v, want at least %v", took, cfg.BankDelay)
 	}
 }
 

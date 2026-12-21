@@ -65,8 +65,8 @@ func (s *Server) accounts(w http.ResponseWriter, _ *http.Request) {
 // WorkflowTypes maps each scenario to the Workflow Type that plays it. Every
 // scenario but Bug in Workflow runs the same AccountTransferWorkflow: the fake
 // bank (bank.go) makes API Downtime and Invalid Account fail, and the
-// Workflow asks for approval when the amount is over $1,000. Every SDK's
-// Worker registers these names.
+// Workflow waits for approval when the amount is over the approval limit.
+// Every SDK's Worker registers these names.
 var WorkflowTypes = map[string]string{
 	"happy_path":          "AccountTransferWorkflow",
 	"advanced_visibility": "AccountTransferWorkflow",
