@@ -107,6 +107,7 @@ func (s *Server) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/internal/events", s.workerEvent)
 	s.registerInternalApprovals(mux)
+	s.registerInternalBank(mux)
 	mux.HandleFunc("/", notFound)
 	return mux
 }

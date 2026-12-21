@@ -49,7 +49,7 @@ type Account struct {
 }
 
 // Accounts are the demo's accounts. ACC-999 is offered as a destination for the
-// Invalid Account scenario; the failure itself comes from the Workflow Type.
+// Invalid Account scenario; the failure itself comes from the fake bank (bank.go).
 var Accounts = []Account{
 	{"ACC-001", "Primary Checking", "Alex Johnson", 5000, "checking"},
 	{"ACC-002", "Savings", "Alex Johnson", 25000, "savings"},
@@ -63,14 +63,17 @@ func (s *Server) accounts(w http.ResponseWriter, _ *http.Request) {
 }
 
 // WorkflowTypes maps each scenario to the Workflow Type that plays it. Every
-// SDK's Worker registers these names.
+// scenario but Bug in Workflow runs the same AccountTransferWorkflow: the fake
+// bank (bank.go) makes API Downtime and Invalid Account fail, and the
+// Workflow asks for approval when the amount is over $1,000. Every SDK's
+// Worker registers these names.
 var WorkflowTypes = map[string]string{
 	"happy_path":          "AccountTransferWorkflow",
-	"advanced_visibility": "AccountTransferWorkflowAdvancedVisibility",
-	"human_in_the_loop":   "AccountTransferWorkflowHumanInLoop",
-	"api_downtime":        "AccountTransferWorkflowAPIDowntime",
+	"advanced_visibility": "AccountTransferWorkflow",
+	"human_in_the_loop":   "AccountTransferWorkflow",
+	"api_downtime":        "AccountTransferWorkflow",
 	"bug_in_workflow":     "AccountTransferWorkflowRecoverableFailure",
-	"invalid_account":     "AccountTransferWorkflowInvalidAccount",
+	"invalid_account":     "AccountTransferWorkflow",
 }
 
 var presentationModes = map[string]bool{"simple": true, "detailed": true}

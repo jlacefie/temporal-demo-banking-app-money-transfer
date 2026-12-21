@@ -30,12 +30,12 @@ func TestANewBrowserStartsOnHappyPathWhateverOthersChose(t *testing.T) {
 func TestEachBrowserStartsItsOwnScenario(t *testing.T) {
 	a := newApp(t)
 	alice, bob := a.browser(), a.browser()
-	alice.useScenario("human_in_the_loop")
+	alice.useScenario("bug_in_workflow")
 	alice.startTransfer()
 	bob.startTransfer()
 
 	starts := a.temporal.starts()
-	if len(starts) != 2 || starts[0].WorkflowType != "AccountTransferWorkflowHumanInLoop" || starts[1].WorkflowType != "AccountTransferWorkflow" {
+	if len(starts) != 2 || starts[0].WorkflowType != "AccountTransferWorkflowRecoverableFailure" || starts[1].WorkflowType != "AccountTransferWorkflow" {
 		t.Fatalf("started %+v", starts)
 	}
 }
