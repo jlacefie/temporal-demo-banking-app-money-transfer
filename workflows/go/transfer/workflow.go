@@ -1,5 +1,5 @@
-// Package transfer holds the money transfer Workflow, its Activities and the
-// payload codec.
+// Package transfer holds the money transfer Workflows, their Activities, the
+// Bug in Workflow Workers and the payload codec.
 package transfer
 
 import (
@@ -16,192 +16,132 @@ const (
 	// TaskQueue is used when TEMPORAL_TASK_QUEUE is not set.
 	TaskQueue = "MoneyTransfer"
 
-	happyPath          = "AccountTransferWorkflow"
-	advancedVisibility = "AccountTransferWorkflowAdvancedVisibility"
-	needsApproval      = "AccountTransferWorkflowHumanInLoop"
-	apiDowntime        = "AccountTransferWorkflowAPIDowntime"
-	bug                = "AccountTransferWorkflowRecoverableFailure"
-	invalidAccount     = "AccountTransferWorkflowInvalidAccount"
-
+	approvalLimit   = 1_000
 	approvalSeconds = 30
 )
 
-// WorkflowTypes lists the scenarios the API can start, one Workflow Type each.
-var WorkflowTypes = []string{happyPath, advancedVisibility, needsApproval, apiDowntime, bug, invalidAccount}
+// activityOptions keeps the default retry policy: Activities retry with
+// growing waits and no attempt limit, until they succeed or fail with a
+// non-retryable error.
+var activityOptions = workflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second}
 
 var stepAttribute = temporal.NewSearchAttributeKeyKeyword("Step")
 
-// Input is what the API starts each transfer with.
-type Input struct {
-	Amount      float64 `json:"amount"`
-	FromAccount string  `json:"fromAccount"`
-	ToAccount   string  `json:"toAccount"`
-}
+// AccountTransferWorkflow moves money from one account to another. Every
+// scenario but Bug in Workflow runs it: the bank decides whether a step fails.
+func AccountTransferWorkflow(ctx workflow.Context, input TransferInput) (TransferResult, error) {
+	ctx = workflow.WithActivityOptions(ctx, activityOptions)
+	var a *Activities
 
-// DepositResponse identifies the deposit.
-type DepositResponse struct {
-	ChargeID string `json:"chargeId"`
-}
-
-// Output is the Workflow's result.
-type Output struct {
-	DepositResponse DepositResponse `json:"depositResponse"`
-}
-
-// Status is what the transferStatus Query returns.
-type Status struct {
-	ProgressPercentage int             `json:"progressPercentage"`
-	TransferState      string          `json:"transferState"`
-	WorkflowStatus     string          `json:"workflowStatus"`
-	ChargeResult       DepositResponse `json:"chargeResult"`
-	ApprovalTime       int             `json:"approvalTime"`
-}
-
-// AccountTransfer moves money between two accounts. Its Workflow Type picks the
-// scenario.
-func AccountTransfer(ctx workflow.Context, input Input) (Output, error) {
-	logger := workflow.GetLogger(ctx)
-	workflowType := workflow.GetInfo(ctx).WorkflowType.Name
-
-	status := Status{ApprovalTime: approvalSeconds}
-	if err := workflow.SetQueryHandler(ctx, "transferStatus", func() (Status, error) {
-		return status, nil
-	}); err != nil {
-		return Output{}, err
-	}
-
-	approved := false
-	approvals := workflow.GetSignalChannel(ctx, "approveTransfer")
-	workflow.Go(ctx, func(ctx workflow.Context) {
-		for {
-			approvals.Receive(ctx, nil)
-			if status.TransferState == "waiting" {
-				approved = true
-			} else {
-				logger.Info("Approval not applied. Transfer is not waiting for approval")
+	// A bank employee's decision arrives as a Signal
+	var decided, approved bool
+	onDecision := func(signal string, approve bool) {
+		workflow.Go(ctx, func(ctx workflow.Context) {
+			decisions := workflow.GetSignalChannel(ctx, signal)
+			for decisions.Receive(ctx, nil) {
+				decided, approved = true, approve
 			}
-		}
-	})
-
-	updateProgress := func(progress int, sleep time.Duration, state string) error {
-		if err := workflow.Sleep(ctx, sleep); err != nil {
-			return err
-		}
-		status.TransferState = state
-		status.ProgressPercentage = progress
-		return nil
+		})
 	}
-	upsertStep := func(step string) error {
-		if workflowType != advancedVisibility {
-			return nil
-		}
-		return workflow.UpsertTypedSearchAttributes(ctx, stepAttribute.ValueSet(step))
+	onDecision("approveTransfer", true)
+	onDecision("denyTransfer", false)
+
+	idempotencyKey, err := newIdempotencyKey(ctx)
+	if err != nil {
+		return TransferResult{}, err
 	}
-
-	// No MaximumAttempts: an outage can last longer than any count we'd pick,
-	// so Activities retry until they succeed or fail non-retryably.
-	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: 5 * time.Second,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2,
-			MaximumInterval:    30 * time.Second,
-		},
-	})
-
-	// The same key on the withdrawal and the deposit lets the bank spot a retry.
-	var idempotencyKey string
-	if err := workflow.SideEffect(ctx, func(workflow.Context) any {
-		return uuid.NewString()
-	}).Get(&idempotencyKey); err != nil {
-		return Output{}, err
-	}
-
-	var acts *Activities
 
 	// Validate
-	if err := upsertStep("Validate"); err != nil {
-		return Output{}, err
+	if err := setStep(ctx, "Validate"); err != nil {
+		return TransferResult{}, err
 	}
-	if err := workflow.ExecuteActivity(ctx, acts.Validate, input).Get(ctx, nil); err != nil {
-		return Output{}, err
+	if err := workflow.ExecuteActivity(ctx, a.Validate, input).Get(ctx, nil); err != nil {
+		return TransferResult{}, err
 	}
-	if err := updateProgress(25, time.Second, "running"); err != nil {
-		return Output{}, err
+
+	// Large transfers wait for a bank employee's approval, before any money moves
+	if input.Amount > approvalLimit {
+		if err := setStep(ctx, "Approval"); err != nil {
+			return TransferResult{}, err
+		}
+		if err := workflow.ExecuteActivity(ctx, a.RegisterApproval, input).Get(ctx, nil); err != nil {
+			return TransferResult{}, err
+		}
+		ok, err := workflow.AwaitWithTimeout(ctx, approvalSeconds*time.Second, func() bool { return decided })
+		if err != nil {
+			return TransferResult{}, err
+		}
+		if !ok {
+			if err := workflow.ExecuteActivity(ctx, a.RemoveApproval).Get(ctx, nil); err != nil {
+				return TransferResult{}, err
+			}
+			return TransferResult{}, temporal.NewNonRetryableApplicationError(
+				fmt.Sprintf("Approval not received within %d seconds", approvalSeconds), "ApprovalTimeout", nil)
+		}
+		if !approved {
+			return TransferResult{}, temporal.NewNonRetryableApplicationError(
+				"Transfer denied by a bank employee", "ApprovalDenied", nil)
+		}
 	}
 
 	// Withdraw
-	if err := upsertStep("Withdraw"); err != nil {
-		return Output{}, err
+	if err := setStep(ctx, "Withdraw"); err != nil {
+		return TransferResult{}, err
 	}
-	if err := workflow.ExecuteActivity(ctx, acts.Withdraw, idempotencyKey, input.Amount, workflowType).Get(ctx, nil); err != nil {
-		return Output{}, err
-	}
-	if err := updateProgress(50, 3*time.Second, "running"); err != nil {
-		return Output{}, err
-	}
-
-	// Human in the loop: wait for the approveTransfer Signal
-	if workflowType == needsApproval {
-		if err := workflow.ExecuteActivity(ctx, acts.RegisterApproval, input).Get(ctx, nil); err != nil {
-			return Output{}, err
-		}
-		if err := updateProgress(30, 0, "waiting"); err != nil {
-			return Output{}, err
-		}
-
-		ok, err := workflow.AwaitWithTimeout(ctx, approvalSeconds*time.Second, func() bool { return approved })
-		if err != nil {
-			return Output{}, err
-		}
-		if !ok {
-			if err := workflow.ExecuteActivity(ctx, acts.RemoveApproval, input).Get(ctx, nil); err != nil {
-				return Output{}, err
-			}
-			return Output{}, temporal.NewNonRetryableApplicationError(
-				fmt.Sprintf("Approval not received within %d seconds", approvalSeconds), "ApprovalTimeout", nil,
-			)
-		}
-	}
-
-	// A panic fails the Workflow Task, not the Workflow. The transfer stays
-	// Running, and fixing the code lets it carry on from here.
-	if workflowType == bug {
-		panic("Simulated bug - fix me!")
+	var withdrawal BankConfirmation
+	if err := workflow.ExecuteActivity(ctx, a.Withdraw,
+		BankRequest{Account: input.FromAccount, Amount: input.Amount, IdempotencyKey: idempotencyKey},
+	).Get(ctx, &withdrawal); err != nil {
+		return TransferResult{}, err
 	}
 
 	// Deposit, and undo the withdrawal if it fails for good
-	if err := upsertStep("Deposit"); err != nil {
-		return Output{}, err
+	if err := setStep(ctx, "Deposit"); err != nil {
+		return TransferResult{}, err
 	}
-	var deposit DepositResponse
-	if err := workflow.ExecuteActivity(ctx, acts.Deposit, idempotencyKey, input.Amount, workflowType).Get(ctx, &deposit); err != nil {
-		logger.Info("Deposit failed unrecoverable error, reverting withdraw")
-		if err := workflow.ExecuteActivity(ctx, acts.UndoWithdraw, input.Amount).Get(ctx, nil); err != nil {
-			return Output{}, err
+	var deposit BankConfirmation
+	if err := workflow.ExecuteActivity(ctx, a.Deposit,
+		BankRequest{Account: input.ToAccount, Amount: input.Amount, IdempotencyKey: idempotencyKey},
+	).Get(ctx, &deposit); err != nil {
+		if err := workflow.ExecuteActivity(ctx, a.UndoWithdraw, withdrawal).Get(ctx, nil); err != nil {
+			return TransferResult{}, err
 		}
-		message := err.Error()
-		var cause *temporal.ApplicationError
-		if errors.As(err, &cause) {
-			message = cause.Message()
-		}
-		return Output{}, temporal.NewNonRetryableApplicationError(message, "DepositFailed", nil)
-	}
-	status.ChargeResult = deposit
-	if err := updateProgress(75, time.Second, "running"); err != nil {
-		return Output{}, err
+		return TransferResult{}, temporal.NewNonRetryableApplicationError(reason(err), "DepositFailed", nil)
 	}
 
 	// Send notification
-	if err := upsertStep("Send notification"); err != nil {
-		return Output{}, err
+	result := TransferResult{WithdrawalID: withdrawal.ConfirmationID, DepositID: deposit.ConfirmationID}
+	if err := setStep(ctx, "Send notification"); err != nil {
+		return TransferResult{}, err
 	}
-	if err := workflow.ExecuteActivity(ctx, acts.SendNotification, input).Get(ctx, nil); err != nil {
-		return Output{}, err
+	if err := workflow.ExecuteActivity(ctx, a.SendNotification, result).Get(ctx, nil); err != nil {
+		return TransferResult{}, err
 	}
-	if err := updateProgress(100, time.Second, "finished"); err != nil {
-		return Output{}, err
-	}
+	return result, nil
+}
 
-	return Output{DepositResponse: deposit}, nil
+// setStep records the step in the Step Search Attribute, so it can be
+// filtered on in the Temporal UI.
+func setStep(ctx workflow.Context, step string) error {
+	return workflow.UpsertTypedSearchAttributes(ctx, stepAttribute.ValueSet(step))
+}
+
+// newIdempotencyKey returns a random key that stays the same when the
+// Workflow replays. The bank uses it to spot a retried withdraw or deposit.
+func newIdempotencyKey(ctx workflow.Context) (string, error) {
+	key, err := uuid.NewRandomFromReader(workflow.GetRandomStream(ctx, "idempotency-key"))
+	if err != nil {
+		return "", err
+	}
+	return key.String(), nil
+}
+
+// reason is the bank's message inside an Activity failure, without the
+// "activity error" wrapping around it.
+func reason(err error) string {
+	var cause *temporal.ApplicationError
+	if errors.As(err, &cause) {
+		return cause.Message()
+	}
+	return err.Error()
 }

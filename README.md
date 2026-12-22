@@ -74,7 +74,7 @@ The server starts Workflows and sends Signals by name, so it works with any of t
 
 With `CLOUD_ENV`, the Workers read the same address, Namespace, API key and certificate settings, but only the Python Worker has been run against Temporal Cloud. The PHP Worker can't connect yet: RoadRunner takes its TLS settings from `.rr.yaml`, which doesn't set them.
 
-The catalog runs the Python Worker. The AWS Lambda image below is Python only.
+The catalog runs the Go Worker. The AWS Lambda image below is Python only.
 
 ## Payload Encryption
 

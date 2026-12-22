@@ -26,7 +26,7 @@ The demo makes five problems visible:
 
 ### On tmprl-demo.cloud
 
-The catalog runs this demo at https://banking-app.tmprl-demo.cloud on a Temporal Cloud Namespace, with the Python Worker on the default `MoneyTransfer` Task Queue.
+The catalog runs this demo at https://banking-app.tmprl-demo.cloud on a Temporal Cloud Namespace, with the Go Worker on the default `MoneyTransfer` Task Queue.
 
 Each browser gets its own demo. Your scenario, transfers and **Bank operations** approvals are yours alone, and a new browser starts on **Happy Path**. Tabs and windows in one browser profile share a demo; a private window or another browser starts a new one. Other presenters can still see your transfers in the Temporal UI, because everyone shares the Namespace.
 
@@ -43,7 +43,7 @@ The banner keeps you on the review screen with your accounts and amount, so you 
 
 To crash the Worker (beat 8), press **Create crashable environment** on the demo's catalog page, wait for **Running**, and press **Open environment**. It's your own copy of the app with its own Worker and its own Temporal dev server, so **Temporal UI** there opens that environment's Temporal UI, not the shared Namespace. It deletes itself after an hour unless you press **Extend +1h**.
 
-Turning on encryption (beat 7) needs a local run. **Deploy code fix** (beat 5) works wherever the Worker has it; for now that's the Java Worker only, so on tmprl-demo.cloud, which runs the Python Worker, use a local run for beat 5 until the Python Worker has it.
+Turning on encryption (beat 7) needs a local run. **Deploy code fix** (beat 5) works wherever the Worker has it: the Java and Go Workers so far. tmprl-demo.cloud runs the Go Worker, so it has it once the catalog deploys this version.
 
 ## Start it
 
@@ -132,9 +132,9 @@ Don't use this beat to show compensation. If no one approves in 30 seconds, the 
 
 **Deploy code fix** changes only your own browser's Worker: each browser's Bug in Workflow transfers run on that browser's own Task Queue, so other presenters on the same deployment keep their bug until they deploy. Your next Bug in Workflow transfer starts on Worker v1 again. A server setting caps how many browsers run this scenario at once (`BANKING_MAX_BUG_WORKERS`, default 10); past it, the review screen shows "Bug in Workflow is busy with other presenters' demos; try again shortly".
 
-How it works: the Worker process asks the server every 2 seconds which browsers' queues to run, and with which version (v1 has the bug, v2 has the fix). It runs one small Worker per queue, stops the old one before it starts the new one, and reports each start and stop for the **Workers** card. No Workflow code reads this state. In Java, see `BugWorkerManager.java`, `AccountTransferWorkflowRecoverableFailureImpl.java` (v1) and `AccountTransferWorkflowRecoverableFailureFixedImpl.java` (v2).
+How it works: the Worker process asks the server every 2 seconds which browsers' queues to run, and with which version (v1 has the bug, v2 has the fix). It runs one small Worker per queue, stops the old one before it starts the new one, and reports each start and stop for the **Workers** card. No Workflow code reads this state. In Java, see `BugWorkerManager.java`, `AccountTransferWorkflowRecoverableFailureImpl.java` (v1) and `AccountTransferWorkflowRecoverableFailureFixedImpl.java` (v2). In Go, see `workflows/go/transfer/bugworkers.go` and `bugworkflow.go`, which holds both versions.
 
-**To fix the code by hand instead** (locally): set `SIMULATE_BUG` to `false` in `workflows/java/src/main/java/banking/AccountTransferWorkflowRecoverableFailureImpl.java`, then run `make worker WORKER=java` from the repository root. The restarted Worker process starts v1, now without the bug, on your queue, and the transfer carries on at the next retry. Undo the edit afterwards with `git checkout` on that file.
+**To fix the code by hand instead** (locally): set `SIMULATE_BUG` to `false` in `workflows/java/src/main/java/banking/AccountTransferWorkflowRecoverableFailureImpl.java`, then run `make worker WORKER=java` from the repository root. In Go, set `simulateBug` to `false` in `workflows/go/transfer/bugworkflow.go` and run `make worker WORKER=go`. The restarted Worker process starts v1, now without the bug, on your queue, and the transfer carries on at the next retry. Undo the edit afterwards with `git checkout` on that file.
 
 The fix only removes code that runs after the last step the transfer completed, so the history replays the same on the new code. A fix that changed earlier steps would need [versioning](https://docs.temporal.io/workflow-definition#workflow-versioning).
 
