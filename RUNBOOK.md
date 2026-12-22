@@ -182,7 +182,7 @@ The entries show the Python Worker. `AccountTransferWorkflow`, in `account_trans
 
 **When to use it:** after beat 2 or beat 8, or when someone asks what it took to survive the outage.
 
-**Where it is:** [`workflows/python/src/banking_workflows/account_transfer_workflow.py` lines 22–24](workflows/python/src/banking_workflows/account_transfer_workflow.py#L22-L24) (`code -g workflows/python/src/banking_workflows/account_transfer_workflow.py:22`) and [lines 81–87](workflows/python/src/banking_workflows/account_transfer_workflow.py#L81-L87), and the bank call's error handling in [`activities.py` lines 141–153](workflows/python/src/banking_workflows/activities.py#L141-L153) and [`bank.py` lines 31–34](workflows/python/src/banking_workflows/bank.py#L31-L34)
+**Where it is:** [`workflows/python/src/banking_workflows/models.py` lines 16–18](workflows/python/src/banking_workflows/models.py#L16-L18) (`code -g workflows/python/src/banking_workflows/models.py:16`), shared by both Workflows, and [`account_transfer_workflow.py` lines 81–87](workflows/python/src/banking_workflows/account_transfer_workflow.py#L81-L87), and the bank call's error handling in [`activities.py` lines 141–153](workflows/python/src/banking_workflows/activities.py#L141-L153) and [`bank.py` lines 31–34](workflows/python/src/banking_workflows/bank.py#L31-L34)
 
 ```python
 # This demo uses Temporal's default Retry Policy. To adjust retries, set a RetryPolicy.
@@ -329,7 +329,7 @@ return c.c.SignalWorkflow(ctx, workflowID, "", signalName, nil)
 
 **When to use it:** during beat 5, or when someone asks what happens to in-flight transfers when the code is wrong.
 
-**Where it is:** [`workflows/python/src/banking_workflows/bug_workflow.py` lines 40–43](workflows/python/src/banking_workflows/bug_workflow.py#L40-L43) (`code -g workflows/python/src/banking_workflows/bug_workflow.py:40`), in version 1 of the Bug in Workflow code. Version 2, `AccountTransferWorkflowRecoverableFailureFixed` in the same file, is the same code without these lines.
+**Where it is:** [`workflows/python/src/banking_workflows/bug_workflow.py` lines 44–47](workflows/python/src/banking_workflows/bug_workflow.py#L44-L47) (`code -g workflows/python/src/banking_workflows/bug_workflow.py:44`), in version 1 of the Bug in Workflow code. Version 2, `AccountTransferWorkflowRecoverableFailureFixed` in the same file, is the same code without these lines.
 
 ```python
 # A plain Python exception fails the Workflow Task, not the Workflow, so
@@ -376,7 +376,7 @@ def set_step(step: str) -> None:
 
 **When to use it:** during beat 7, or when someone asks whether Temporal sees their customers' data.
 
-**Where it is:** [`workflows/python/src/banking_workflows/worker.py` lines 37–44](workflows/python/src/banking_workflows/worker.py#L37-L44) (`code -g workflows/python/src/banking_workflows/worker.py:37`) and [`workflows/python/src/banking_workflows/codec.py` lines 29–39](https://github.com/temporal-sa/temporal-demo-banking-app-money-transfer/blob/4f38b74a1f168848761bdded762bff51cf6bf0d2/workflows/python/src/banking_workflows/codec.py#L29-L39)
+**Where it is:** [`workflows/python/src/banking_workflows/worker.py` lines 42–49](workflows/python/src/banking_workflows/worker.py#L42-L49) (`code -g workflows/python/src/banking_workflows/worker.py:42`) and [`workflows/python/src/banking_workflows/codec.py` lines 29–39](https://github.com/temporal-sa/temporal-demo-banking-app-money-transfer/blob/4f38b74a1f168848761bdded762bff51cf6bf0d2/workflows/python/src/banking_workflows/codec.py#L29-L39)
 
 ```python
 def build_data_converter() -> temporalio.converter.DataConverter:

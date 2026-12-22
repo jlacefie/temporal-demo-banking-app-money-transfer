@@ -111,10 +111,10 @@ class BugWorkerManager:
         return {queue: r.version for queue, r in self._running.items()}
 
     async def stop_all(self) -> None:
-        """Stops every Worker it started."""
+        """Stops every Worker it started, all at once, so a shutdown takes no
+        longer than the slowest one."""
         async with self._lock:
-            for queue in list(self._running):
-                await self._stop(queue)
+            await asyncio.gather(*(self._stop(queue) for queue in list(self._running)))
 
     async def _start(self, queue: str, version: str) -> None:
         fixed = version == FIXED_VERSION

@@ -41,7 +41,11 @@ def build_codec_server() -> web.Application:
         fn: Callable[[Iterable[Payload]], Awaitable[List[Payload]]],
         req: web.Request,
     ) -> web.Response:
-        assert req.content_type == "application/json"
+        if req.content_type != "application/json":
+            resp = await cors_options(req)
+            resp.set_status(415)
+            resp.text = "Content-Type must be application/json"
+            return resp
         payloads = json_format.Parse(await req.read(), Payloads())
         payloads = Payloads(payloads=await fn(payloads.payloads))
         resp = await cors_options(req)

@@ -13,13 +13,18 @@ import temporalio.converter
 from temporalio.client import Client, ClientConnectConfig, TLSConfig
 from temporalio.worker import Worker, WorkerConfig
 
-from banking_workflows.account_transfer_workflow import TASK_QUEUE, AccountTransferWorkflow
+from banking_workflows.account_transfer_workflow import AccountTransferWorkflow
 from banking_workflows.activities import TransferActivities
 from banking_workflows.backend import BackendClient
 from banking_workflows.bank import BankClient
 from banking_workflows.bug_workers import BugWorkerManager
+from banking_workflows.models import TASK_QUEUE
 
 _TRUE_ENV_VALUES = {"1", "true", "yes", "on"}
+
+# How long in-flight Activities get to finish on shutdown. Under Docker's
+# 10-second stop grace period, with time left to close the clients.
+SHUTDOWN_TIMEOUT = timedelta(seconds=8)
 
 
 def _env_enabled(name: str) -> bool:
@@ -61,7 +66,7 @@ def build_client_connect_config(
 
     # Prefer API key auth
     if api_key:
-        print(f"Using API key auth ({api_key[:4]}...{api_key[-4:]})")
+        print("Using API key auth")
         print(f"  Address:   {address}")
         print(f"  Namespace: {namespace}")
         kwargs["api_key"] = api_key
@@ -89,10 +94,9 @@ def build_activities() -> tuple[TransferActivities, BackendClient]:
     return TransferActivities(backend, BankClient(backend_url)), backend
 
 
-def build_worker_config(activities: TransferActivities | None = None) -> WorkerConfig:
-    """The main Worker: every scenario but Bug in Workflow, on the shared queue."""
-    if activities is None:
-        activities, _ = build_activities()
+def build_worker_config(activities: TransferActivities) -> WorkerConfig:
+    """The main Worker: every scenario but Bug in Workflow, on the shared queue.
+    The caller closes the activities' clients when the Worker stops."""
     return {
         "task_queue": os.getenv("TEMPORAL_TASK_QUEUE") or TASK_QUEUE,
         "workflows": [AccountTransferWorkflow],
@@ -110,10 +114,12 @@ async def run_worker(client: Client | None = None) -> None:
 
     activities, backend = build_activities()
     worker_config = build_worker_config(activities)
-    worker = Worker(client, **worker_config, graceful_shutdown_timeout=timedelta(seconds=10))
+    worker = Worker(client, **worker_config, graceful_shutdown_timeout=SHUTDOWN_TIMEOUT)
 
     # On SIGTERM (a deploy, a Kubernetes rollout) or Ctrl-C, stop polling and
     # give in-flight Activities up to graceful_shutdown_timeout to finish.
+    # The main Worker and the Bug in Workflow Workers stop at the same time,
+    # so the whole shutdown fits in Docker's 10-second stop grace period.
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -129,11 +135,15 @@ async def run_worker(client: Client | None = None) -> None:
 
     # Bug in Workflow runs on each browser's own queue, with its own Worker.
     # run returns once stop is set, after stopping those Workers.
-    await BugWorkerManager(client, activities, backend).run(stop)
+    bug_workers = asyncio.create_task(BugWorkerManager(client, activities, backend).run(stop))
+    await stop.wait()
 
-    if not running.done():
-        await worker.shutdown()
+    async def stop_main_worker() -> None:
+        if not running.done():
+            await worker.shutdown()
+
     try:
+        await asyncio.gather(stop_main_worker(), bug_workers)
         await running
     finally:
         await backend.close()

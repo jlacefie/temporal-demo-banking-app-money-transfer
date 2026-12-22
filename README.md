@@ -287,7 +287,7 @@ cd frontend && npm run dev                                                      
 
 # With encryption
 BANKING_ENCRYPT=1 BANKING_BACKEND_URL=http://127.0.0.1:8001 uv run --package banking-demo-workflows worker
-uv run python -m banking_workflows.codec_server                                          # Codec server on :8081
+uv run --package banking-demo-workflows python -m banking_workflows.codec_server         # Codec server on :8081
 ```
 
 `go run .` builds the server without the app inside, so it answers the API and Vite serves the app. `./scripts/start.sh --worker <language>` picks the Worker. Without Docker that needs the language's own toolchain: Go 1.26, Node 22, JDK 21 with Gradle, .NET 8, Ruby 3.4 with Bundler, PHP 8.4 with Composer and RoadRunner, or Rust 1.92 with `protoc`.

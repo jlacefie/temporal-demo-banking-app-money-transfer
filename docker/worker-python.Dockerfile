@@ -3,7 +3,7 @@ FROM python:3.13-slim AS base
 WORKDIR /app
 
 # Install uv
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 
 # Copy the workspace root and the Worker package
 COPY pyproject.toml uv.lock ./
@@ -25,5 +25,12 @@ ENV UV_FROZEN=1 \
     PYTHONUNBUFFERED=1
 RUN uv sync --package banking-demo-workflows
 
+# Run as a non-root user. It owns /app, so `uv run` (the codec server's
+# command) can check the environment.
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
+    && chown -R 10001:10001 /app
+USER 10001
+
+# Run the Worker directly, not through uv, so it gets SIGTERM from `docker stop`.
 # BANKING_BACKEND_URL is set in docker-compose.yml
-CMD ["uv", "run", "--package", "banking-demo-workflows", "worker"]
+CMD ["/app/.venv/bin/worker"]

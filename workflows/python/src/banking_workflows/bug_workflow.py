@@ -6,9 +6,13 @@ from __future__ import annotations
 from temporalio import workflow
 
 with workflow.unsafe.imports_passed_through():
-    from banking_workflows.account_transfer_workflow import START_TO_CLOSE
     from banking_workflows.activities import TransferActivities
-    from banking_workflows.models import BankRequest, TransferInput, TransferResult
+    from banking_workflows.models import (
+        START_TO_CLOSE,
+        BankRequest,
+        TransferInput,
+        TransferResult,
+    )
 
 # The Workflow Type of the Bug in Workflow scenario. Both versions below run under it.
 BUG_WORKFLOW_TYPE = "AccountTransferWorkflowRecoverableFailure"

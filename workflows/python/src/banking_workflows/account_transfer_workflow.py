@@ -11,17 +11,17 @@ from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_
 
 with workflow.unsafe.imports_passed_through():
     from banking_workflows.activities import TransferActivities
-    from banking_workflows.models import BankRequest, TransferInput, TransferResult
-
-# The Task Queue used when TEMPORAL_TASK_QUEUE is not set.
-TASK_QUEUE = "MoneyTransfer"
+    # START_TO_CLOSE is every Activity's timeout. Retries use Temporal's
+    # default Retry Policy; see models.py.
+    from banking_workflows.models import (
+        START_TO_CLOSE,
+        BankRequest,
+        TransferInput,
+        TransferResult,
+    )
 
 APPROVAL_LIMIT = 1_000
 APPROVAL_SECONDS = 30
-
-# This demo uses Temporal's default Retry Policy. To adjust retries, set a RetryPolicy.
-# See https://docs.temporal.io/encyclopedia/retry-policies
-START_TO_CLOSE = timedelta(seconds=5)
 
 STEP = SearchAttributeKey.for_keyword("Step")
 
