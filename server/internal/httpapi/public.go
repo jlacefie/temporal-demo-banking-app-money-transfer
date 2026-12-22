@@ -66,7 +66,8 @@ func (s *Server) accounts(w http.ResponseWriter, _ *http.Request) {
 // scenario but Bug in Workflow runs the same AccountTransferWorkflow: the fake
 // bank (bank.go) makes API Downtime and Invalid Account fail, and the
 // Workflow waits for approval when the amount is over the approval limit.
-// Every SDK's Worker registers these names.
+// Every SDK's Worker registers these names. Bug in Workflow also runs on its
+// own Task Queue per browser (bugQueue).
 var WorkflowTypes = map[string]string{
 	"happy_path":          "AccountTransferWorkflow",
 	"advanced_visibility": "AccountTransferWorkflow",
@@ -75,6 +76,9 @@ var WorkflowTypes = map[string]string{
 	"bug_in_workflow":     "AccountTransferWorkflowRecoverableFailure",
 	"invalid_account":     "AccountTransferWorkflow",
 }
+
+// bugScenario is the scenario whose transfers run on a browser's own queue.
+const bugScenario = "bug_in_workflow"
 
 var presentationModes = map[string]bool{"simple": true, "detailed": true}
 
@@ -186,6 +190,19 @@ func (s *Server) createTransfer(w http.ResponseWriter, r *http.Request, sess *se
 		return
 	}
 
+	// Bug in Workflow runs on this browser's own Task Queue, so a deployed fix
+	// reaches only this browser's transfers; see bugWorkers.
+	taskQueue := s.Config.TaskQueue
+	if settings.Scenario == bugScenario {
+		taskQueue = bugQueue(s.Config.TaskQueue, sess.Tag)
+		if !s.bugs().use(taskQueue, workflowID, t.CreatedAt) {
+			s.open.release(workflowID)
+			tooMany(w, http.StatusTooManyRequests, 5*time.Second,
+				"Bug in Workflow is busy with other presenters' demos; try again shortly")
+			return
+		}
+	}
+
 	// Record the transfer before starting its Workflow, so the first Activity's
 	// update can't arrive before the transfer exists, and take the record back
 	// out if the start fails.
@@ -193,7 +210,7 @@ func (s *Server) createTransfer(w http.ResponseWriter, r *http.Request, sess *se
 	runID, err := s.Temporal.StartWorkflow(r.Context(), StartRequest{
 		WorkflowID:       workflowID,
 		WorkflowType:     t.WorkflowType,
-		TaskQueue:        s.Config.TaskQueue,
+		TaskQueue:        taskQueue,
 		ExecutionTimeout: s.Config.WorkflowExecutionTimeout,
 		Input:            TransferInput{Amount: t.Amount, FromAccount: t.FromAccount, ToAccount: t.ToAccount},
 	})

@@ -6,9 +6,13 @@ import banking.Transfers.TransferInput;
 import banking.Transfers.TransferResult;
 import io.temporal.workflow.Workflow;
 
+/**
+ * Version 1 of the Bug in Workflow code, with the bug. Version 2,
+ * AccountTransferWorkflowRecoverableFailureFixedImpl, is the fix that "Deploy fixed Worker" runs.
+ */
 public class AccountTransferWorkflowRecoverableFailureImpl implements AccountTransferWorkflowRecoverableFailure {
-    // The bug. Set this to false and restart the Worker, and the stuck transfer
-    // carries on from where it stopped.
+    // The bug. To fix it by hand instead, set this to false and restart the Worker:
+    // the stuck transfer carries on from where it stopped.
     private static final boolean SIMULATE_BUG = true;
 
     private final TransferActivities activities =

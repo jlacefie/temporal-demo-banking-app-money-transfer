@@ -273,6 +273,8 @@ export function TemporalCodeView({ events, scenario, language, onLanguageChange 
   const waiting = stepState('approval_wait', events).status === 'waiting'
   const currentStep = waiting ? 'approval_wait' : events.at(-1)?.step
   const currentStatus = currentStep ? stepState(currentStep, events).status : undefined
+  // Bug in Workflow: once the fixed Worker is deployed, show the lines the fix removed.
+  const fixDeployed = scenario === 'bug_in_workflow' && events.some((e) => e.step === 'deploy_fix')
 
   // A presenter's open or close lasts for this transfer only: a new transfer or
   // scenario goes back to the default.
@@ -340,6 +342,13 @@ export function TemporalCodeView({ events, scenario, language, onLanguageChange 
                   {tokenizeLine(line.text, SYNTAX[language])}
                   {!open && <span className="fold-count"> … {hidden} lines</span>}
                 </button>
+              </span>
+            )
+          }
+          if (fixDeployed && line.removedByFix) {
+            return (
+              <span key={i} className="ln removed" style={number} title="Removed by the fix in Worker v2">
+                {tokenizeLine(line.text, SYNTAX[language])}
               </span>
             )
           }

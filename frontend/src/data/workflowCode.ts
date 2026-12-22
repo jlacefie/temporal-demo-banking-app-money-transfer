@@ -17,6 +17,8 @@ export interface CodeLine {
   fold?: string;
   /** The line that opens and closes this fold, shown with ▸ or ▾. */
   foldHeader?: string;
+  /** Bug in Workflow: a line the fix removes, struck through once the fixed Worker is deployed. */
+  removedByFix?: boolean;
 }
 
 const pythonCode: CodeLine[] = [
@@ -294,9 +296,8 @@ const javaCode: CodeLine[] = [
 const javaBugCode: CodeLine[] = [
   { text: "public class AccountTransferWorkflowRecoverableFailureImpl", indent: 0 },
   { text: "    implements AccountTransferWorkflowRecoverableFailure {", indent: 2 },
-  { text: "  // The bug. Set this to false and restart the Worker, and the stuck transfer", indent: 1, isComment: true },
-  { text: "  // carries on from where it stopped.", indent: 1, isComment: true },
-  { text: "  private static final boolean SIMULATE_BUG = true;", indent: 1 },
+  { text: "  // The bug. Deploy fixed Worker runs version 2, without it.", indent: 1, isComment: true },
+  { text: "  private static final boolean SIMULATE_BUG = true;", indent: 1, removedByFix: true },
   { text: "", indent: 0, isBlank: true },
   { text: "  @Override", indent: 1, isDecorator: true },
   { text: "  public TransferResult transfer(TransferInput input) {", indent: 1 },
@@ -305,11 +306,11 @@ const javaBugCode: CodeLine[] = [
   { text: "    activities.validate(input);", indent: 2, step: "validate" },
   { text: "    BankConfirmation withdrawal = activities.withdraw(BankRequest.from(input, idempotencyKey));", indent: 2, step: "withdraw" },
   { text: "", indent: 0, isBlank: true },
-  { text: "    // A plain exception fails the Workflow Task, not the Workflow, so the", indent: 2, isComment: true },
-  { text: "    // transfer stays Running and Temporal retries the task until the code is fixed.", indent: 2, isComment: true },
-  { text: "    if (SIMULATE_BUG) {", indent: 2, step: "withdraw" },
-  { text: "      throw new IllegalStateException(\"Simulated bug - fix me!\");", indent: 3, step: "withdraw" },
-  { text: "    }", indent: 2, step: "withdraw" },
+  { text: "    // A plain exception fails the Workflow Task, not the Workflow, so the", indent: 2, isComment: true, removedByFix: true },
+  { text: "    // transfer stays Running and Temporal retries the task until the code is fixed.", indent: 2, isComment: true, removedByFix: true },
+  { text: "    if (SIMULATE_BUG) {", indent: 2, step: "withdraw", removedByFix: true },
+  { text: "      throw new IllegalStateException(\"Simulated bug - fix me!\");", indent: 3, step: "withdraw", removedByFix: true },
+  { text: "    }", indent: 2, step: "withdraw", removedByFix: true },
   { text: "", indent: 0, isBlank: true },
   { text: "    BankConfirmation deposit = activities.deposit(BankRequest.to(input, idempotencyKey));", indent: 2, step: "deposit" },
   { text: "    TransferResult result = new TransferResult(", indent: 2, step: "send_notification_success" },

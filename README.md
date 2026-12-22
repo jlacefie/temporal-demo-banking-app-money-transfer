@@ -205,6 +205,7 @@ The public port protects a public deployment, and its Temporal usage, from abuse
 | `BANKING_MIN_TRANSFER_AMOUNT`, `BANKING_MAX_TRANSFER_AMOUNT` | 0.01, 1000000 | A transfer's amount. Outside it, an unknown account or the same account twice: 422, and no Workflow starts. |
 | `BANKING_MAX_OPEN_TRANSFERS_PER_SESSION` | 3 | Unfinished transfers per browser. Over it: 429 until one finishes. (`BANKING_MAX_TRANSFERS_PER_SESSION` bounds the transfers a session remembers, not the ones it may start.) |
 | `BANKING_MAX_OPEN_TRANSFERS` | 300 | Unfinished transfers on the server. Over it: 503 until one finishes. |
+| `BANKING_MAX_BUG_WORKERS` | 10 | Browsers running Bug in Workflow at once. Each one gets its own Task Queue and its own small Worker in every Worker process. Over it: 429 until one goes idle for 6 minutes. |
 | `BANKING_TRUSTED_PROXIES` | none | Comma-separated IPs or CIDRs whose `X-Forwarded-For` is believed. |
 
 A transfer stays open until an update ends it or its Workflow's execution timeout passes; a reset doesn't free its place, since its Workflow keeps running. At that deadline the server also ends the transfer's event stream with `transfer_complete` and `final_status` `timed_out`, unless an update ended it first. A denial ends the stream at once, but the transfer stays open until the Worker reports the approval window closed. The app sends no CORS headers, and refuses a cross-origin POST (403).

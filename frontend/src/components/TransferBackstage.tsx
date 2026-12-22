@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BackstagePanel, StepList, type Step } from '../kit'
 import { stepState } from '../transferSteps'
 import type { Settings, TransferEvent } from '../types'
@@ -23,6 +23,7 @@ const WORKFLOW_STEPS: StepDef[] = [
   { key: 'validate', label: 'Validate transfer', service: 'Bank service' },
   { key: 'approval_wait', label: 'Await approval', service: 'Signal from a bank employee', onlyIfReported: true },
   { key: 'withdraw', label: 'Withdraw funds', service: 'Bank service' },
+  { key: 'deploy_fix', label: 'Deploy fixed Worker', service: 'Worker v2', onlyIfReported: true },
   { key: 'deposit', label: 'Deposit funds', service: 'Bank service' },
   { key: 'send_notification_success', label: 'Send notification', service: 'Notification service' },
 ]
@@ -69,8 +70,31 @@ export function TransferBackstage({
     : []
   const approval = stepState('approval_wait', events)
 
+  // Bug in Workflow: the Workflow Task fails right after the withdrawal, so the
+  // transfer waits there until a Worker with the fix picks it up.
+  const bugScenario = settings.scenario === 'bug_in_workflow'
+  const stuck =
+    bugScenario &&
+    !finalStatus &&
+    stepState('withdraw', events).status === 'completed' &&
+    !events.some((e) => e.step === 'deposit')
+  const deploy = stepState('deploy_fix', events)
+
   let banner = null
-  if (approval.status === 'waiting' && approval.last) {
+  if (stuck && deploy.status === 'pending') {
+    banner = <BugBanner />
+  } else if (stuck) {
+    banner = (
+      <div className="state-banner">
+        <strong>{deploy.status === 'completed' ? 'Fixed Worker is polling' : 'Deploying the fixed Worker'}</strong>
+        <span>
+          {deploy.status === 'completed'
+            ? "The transfer carries on at Temporal's next retry of the failed Workflow Task. The wait between retries grows, so this can take up to a minute."
+            : 'Stopping Worker v1, then starting Worker v2 with the fix on the same Task Queue.'}
+        </span>
+      </div>
+    )
+  } else if (approval.status === 'waiting' && approval.last) {
     banner = <ApprovalBanner transferId={approval.last.transfer_id} />
   } else if (compensating && !finalStatus) {
     banner = (
@@ -121,6 +145,7 @@ export function TransferBackstage({
       executionUrl={executionUrl}
       banner={banner}
     >
+      {bugScenario && events.length > 0 && <BugWorkers finished={finalStatus !== null} />}
       {compensationSteps.length > 0 && (
         <div className="grid gap-2">
           <p className="eyebrow">Compensation (saga)</p>
@@ -177,6 +202,98 @@ function ApprovalBanner({ transferId }: { transferId: string }) {
           {label('deny', 'Deny', 'Denied')}
         </button>
       </div>
+    </div>
+  )
+}
+
+function BugBanner() {
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+
+  const deploy = async () => {
+    setState('sending')
+    try {
+      const res = await fetch('/api/bug/deploy-fix', { method: 'POST' })
+      setState(res.ok ? 'sent' : 'error')
+    } catch {
+      setState('error')
+    }
+  }
+
+  return (
+    <div className="state-banner">
+      <strong>Stuck on a bug in the Workflow code</strong>
+      <span>
+        {state === 'error'
+          ? "Couldn't deploy. Try again in a second."
+          : 'The Workflow Task fails, so Temporal retries it, and the transfer waits here. The withdrawal is safe in the Event History.'}
+      </span>
+      <div className="mt-1">
+        <button
+          type="button"
+          onClick={deploy}
+          disabled={state === 'sending' || state === 'sent'}
+          className="button small primary green"
+        >
+          {state === 'idle' || state === 'error' ? 'Deploy fixed Worker' : 'Deploying…'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+interface WorkerReport {
+  identity: string
+  version: string
+  state: 'started' | 'stopped'
+}
+
+interface BugStatus {
+  task_queue: string
+  workers: WorkerReport[]
+}
+
+/** The Workers on this browser's Bug in Workflow Task Queue, as the Worker process reports them. */
+function BugWorkers({ finished }: { finished: boolean }) {
+  const [status, setStatus] = useState<BugStatus | null>(null)
+
+  useEffect(() => {
+    let live = true
+    const load = () =>
+      fetch('/api/bug/workers')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((s) => live && setStatus(s))
+        .catch(() => {})
+    load()
+    // Poll while the transfer runs; once it's over, one last read is enough.
+    const timer = finished ? undefined : setInterval(load, 2000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [finished])
+
+  if (!status) return null
+  return (
+    <div className="grid gap-2" aria-live="polite">
+      <p className="eyebrow">Workers on Task Queue</p>
+      {/* Task Queue names are case-sensitive, so this one isn't upper-cased like the eyebrow. */}
+      <p className="font-mono text-sm">{status.task_queue}</p>
+      {status.workers.length === 0 ? (
+        <p className="muted">Waiting for a Worker to start polling…</p>
+      ) : (
+        <ul className="grid gap-1">
+          {status.workers.map((w) => (
+            <li key={w.identity} className="flex items-center justify-between gap-3">
+              <span className="font-mono text-sm">
+                Worker {w.version} {w.version === 'v2' ? '(fixed)' : '(bug)'}
+              </span>
+              <span className="status-badge" data-status={w.state === 'started' ? 'completed' : 'skipped'}>
+                {w.state === 'started' ? 'Polling' : 'Stopped'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

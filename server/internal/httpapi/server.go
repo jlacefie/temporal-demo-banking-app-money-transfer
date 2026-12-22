@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/temporal-sa/temporal-demo-banking-app-money-transfer/server/internal/config"
@@ -55,6 +56,20 @@ type Server struct {
 
 	// open counts unfinished Workflows against Config.Limits' caps.
 	open openTransfers
+
+	// bugs holds each browser's Bug in Workflow queue; see bugWorkers.
+	bugsOnce sync.Once
+	bugsSet  *bugWorkers
+}
+
+// bugs is made on first use, from Config.
+func (s *Server) bugs() *bugWorkers {
+	s.bugsOnce.Do(func() {
+		// A queue stays active while its latest transfer can still be
+		// running, and a little longer for the deploy that finishes it.
+		s.bugsSet = newBugWorkers(s.Config.Limits.MaxBugWorkers, s.Config.WorkflowExecutionTimeout+time.Minute)
+	})
+	return s.bugsSet
 }
 
 func (s *Server) log() *slog.Logger {
@@ -86,6 +101,9 @@ func (s *Server) Public() http.Handler {
 
 	s.registerApprovals(mux)
 
+	mux.HandleFunc("POST /api/bug/deploy-fix", s.withSession(s.deployFix))
+	mux.HandleFunc("GET /api/bug/workers", s.withSession(s.bugStatus))
+
 	// Anything else under /api/, /api/internal/ included, is a JSON 404 here.
 	mux.HandleFunc("/api/", notFound)
 	mux.Handle("/", spaHandler(s.SPA))
@@ -109,6 +127,8 @@ func (s *Server) Internal() http.Handler {
 	mux.HandleFunc("POST /api/internal/events", s.workerEvent)
 	s.registerInternalApprovals(mux)
 	s.registerInternalBank(mux)
+	mux.HandleFunc("GET /api/internal/bug-queues", s.bugQueues)
+	mux.HandleFunc("POST /api/internal/bug-workers", s.bugWorkerReport)
 	mux.HandleFunc("/", notFound)
 	return mux
 }

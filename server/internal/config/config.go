@@ -107,6 +107,11 @@ type Limits struct {
 	MaxOpenTransfersPerSession int
 	MaxOpenTransfers           int
 
+	// MaxBugWorkers caps the browsers running Bug in Workflow at once
+	// (BANKING_MAX_BUG_WORKERS, default 10). Each one is a Worker, with its
+	// own threads, in every Worker process.
+	MaxBugWorkers int
+
 	// TrustedProxies are the TCP peers whose X-Forwarded-For is believed
 	// (BANKING_TRUSTED_PROXIES, comma-separated IPs or CIDRs, default none).
 	// Behind a trusted peer the client IP is the rightmost X-Forwarded-For
@@ -229,6 +234,7 @@ func loadLimits(env func(name, fallback string) string) (Limits, error) {
 		MaxAmount:                  number("BANKING_MAX_TRANSFER_AMOUNT", 1_000_000),
 		MaxOpenTransfersPerSession: count("BANKING_MAX_OPEN_TRANSFERS_PER_SESSION", 3),
 		MaxOpenTransfers:           count("BANKING_MAX_OPEN_TRANSFERS", 300),
+		MaxBugWorkers:              count("BANKING_MAX_BUG_WORKERS", 10),
 	}
 	if len(errs) == 0 && l.MinAmount > l.MaxAmount {
 		errs = append(errs, fmt.Errorf("BANKING_MIN_TRANSFER_AMOUNT (%v) is above BANKING_MAX_TRANSFER_AMOUNT (%v)", l.MinAmount, l.MaxAmount))
