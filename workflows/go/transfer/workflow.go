@@ -20,11 +20,8 @@ const (
 	approvalSeconds = 30
 )
 
-// No RetryPolicy is set, so Activities use Temporal's default Retry Policy:
-// initial interval 1 s, backoff coefficient 2.0 (each wait doubles), maximum
-// interval 100 s, and unlimited maximum attempts. An Activity retries until it
-// succeeds or fails with a non-retryable error. To change any of these, set a
-// RetryPolicy in the Activity Options, for all Activities here or for one.
+// This demo uses Temporal's default Retry Policy. To adjust retries, set a RetryPolicy.
+// See https://docs.temporal.io/encyclopedia/retry-policies
 var activityOptions = workflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second}
 
 var stepAttribute = temporal.NewSearchAttributeKeyKeyword("Step")
@@ -91,6 +88,7 @@ func AccountTransferWorkflow(ctx workflow.Context, input TransferInput) (Transfe
 		return TransferResult{}, err
 	}
 	var withdrawal BankConfirmation
+	// In API Downtime, the bank API returns errors here and Temporal retries until it's back.
 	if err := workflow.ExecuteActivity(ctx, a.Withdraw,
 		BankRequest{Account: input.FromAccount, Amount: input.Amount, IdempotencyKey: idempotencyKey},
 	).Get(ctx, &withdrawal); err != nil {

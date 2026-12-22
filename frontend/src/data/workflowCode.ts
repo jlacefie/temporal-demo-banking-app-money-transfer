@@ -112,11 +112,8 @@ const pythonCode: CodeLine[] = [
 ];
 
 const goCode: CodeLine[] = [
-  { text: "// No RetryPolicy is set, so Activities use Temporal's default Retry Policy:", indent: 0, isComment: true, retryPolicy: true },
-  { text: "// initial interval 1 s, backoff coefficient 2.0 (each wait doubles), maximum", indent: 0, isComment: true, retryPolicy: true },
-  { text: "// interval 100 s, and unlimited maximum attempts. An Activity retries until it", indent: 0, isComment: true, retryPolicy: true },
-  { text: "// succeeds or fails with a non-retryable error. To change any of these, set a", indent: 0, isComment: true, retryPolicy: true },
-  { text: "// RetryPolicy in the Activity Options, for all Activities here or for one.", indent: 0, isComment: true, retryPolicy: true },
+  { text: "// This demo uses Temporal's default Retry Policy. To adjust retries, set a RetryPolicy.", indent: 0, isComment: true, retryPolicy: true },
+  { text: "// See https://docs.temporal.io/encyclopedia/retry-policies", indent: 0, isComment: true, retryPolicy: true },
   { text: "var activityOptions = workflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second}", indent: 0 },
   { text: "", indent: 0, isBlank: true },
   { text: "func AccountTransferWorkflow(ctx workflow.Context, input TransferInput) (TransferResult, error) {", indent: 0 },
@@ -179,6 +176,7 @@ const goCode: CodeLine[] = [
   { text: "    return TransferResult{}, err", indent: 2, step: "withdraw" },
   { text: "  }", indent: 1, step: "withdraw" },
   { text: "  var withdrawal BankConfirmation", indent: 1, step: "withdraw" },
+  { text: "  // In API Downtime, the bank API returns errors here and Temporal retries until it's back.", indent: 1, isComment: true, step: "withdraw" },
   { text: "  if err := workflow.ExecuteActivity(ctx, a.Withdraw,", indent: 1, step: "withdraw" },
   { text: "    BankRequest{Account: input.FromAccount, Amount: input.Amount, IdempotencyKey: idempotencyKey},", indent: 2, step: "withdraw" },
   { text: "  ).Get(ctx, &withdrawal); err != nil {", indent: 1, step: "withdraw" },
@@ -310,11 +308,8 @@ const typescriptCode: CodeLine[] = [
 const javaCode: CodeLine[] = [
   { text: "public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {", indent: 0 },
   { text: "", indent: 0, isBlank: true },
-  { text: "  // No RetryPolicy is set, so Activities use Temporal's default Retry Policy:", indent: 1, isComment: true, retryPolicy: true },
-  { text: "  // initial interval 1 s, backoff coefficient 2.0 (each wait doubles), maximum", indent: 1, isComment: true, retryPolicy: true },
-  { text: "  // interval 100 s, and unlimited maximum attempts. An Activity retries until it", indent: 1, isComment: true, retryPolicy: true },
-  { text: "  // succeeds or fails with a non-retryable error. To change any of these, set a", indent: 1, isComment: true, retryPolicy: true },
-  { text: "  // RetryPolicy in the Activity Options, for all Activities here or for one.", indent: 1, isComment: true, retryPolicy: true },
+  { text: "  // This demo uses Temporal's default Retry Policy. To adjust retries, set a RetryPolicy.", indent: 1, isComment: true, retryPolicy: true },
+  { text: "  // See https://docs.temporal.io/encyclopedia/retry-policies", indent: 1, isComment: true, retryPolicy: true },
   { text: "  private final TransferActivities activities = Workflow.newActivityStub(", indent: 1 },
   { text: "    TransferActivities.class,", indent: 2 },
   { text: "    ActivityOptions.newBuilder().setStartToCloseTimeout(Duration.ofSeconds(5)).build());", indent: 2 },
@@ -344,6 +339,7 @@ const javaCode: CodeLine[] = [
   { text: "", indent: 0, isBlank: true },
   { text: "    // Withdraw", indent: 2, isComment: true },
   { text: "    setStep(\"Withdraw\");", indent: 2, step: "withdraw" },
+  { text: "    // In API Downtime, the bank API returns errors here and Temporal retries until it's back.", indent: 2, isComment: true, step: "withdraw" },
   { text: "    BankConfirmation withdrawal = activities.withdraw(BankRequest.from(input, idempotencyKey));", indent: 2, step: "withdraw" },
   { text: "", indent: 0, isBlank: true },
   { text: "    // Deposit, and undo the withdrawal if it fails for good", indent: 2, isComment: true },
