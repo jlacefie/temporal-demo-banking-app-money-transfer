@@ -263,6 +263,12 @@ func (c Config) NamespaceURL() string {
 	return c.TemporalUIURL + "/namespaces/" + url.PathEscape(c.TemporalUINamespace) + "/workflows"
 }
 
+// WorkflowListURL links to the Namespace's Workflow list in the Temporal UI,
+// filtered by a List Filter query.
+func (c Config) WorkflowListURL(query string) string {
+	return c.NamespaceURL() + "?query=" + url.QueryEscape(query)
+}
+
 // WorkflowURL links to one Workflow run's timeline in the Temporal UI, or to the
 // Workflow when the run isn't known.
 func (c Config) WorkflowURL(workflowID, runID string) string {

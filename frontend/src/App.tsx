@@ -70,6 +70,8 @@ function App() {
   const [transferError, setTransferError] = useState<string | null>(null)
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [temporalUi, setTemporalUi] = useState<TemporalUiInfo | null>(null)
+  // The Workflow list filtered to this browser's transfers.
+  const [myWorkflowsUrl, setMyWorkflowsUrl] = useState<string | null>(null)
   const [temporalWorkflowUrl, setTemporalWorkflowUrl] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [codeLanguage, setCodeLanguage] = useCodeLanguage()
@@ -88,11 +90,18 @@ function App() {
   }, [])
 
   useEffect(() => {
+    // Ask for this browser's Workflow list only after settings: the first
+    // request sets the session cookie, and two at once would start two sessions.
     fetch('/api/settings')
       .then((r) => r.json())
       .then((s) => {
         setSettings((prev) => ({ ...prev, ...s }))
         prefill(s.scenario)
+        return fetch('/api/temporal-ui/mine')
+      })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.workflows_url) setMyWorkflowsUrl(data.workflows_url)
       })
       .catch(() => {})
     fetch('/api/accounts')
@@ -246,14 +255,14 @@ function App() {
             Scenario: {scenarioLabel}
           </button>
           <a
-            href={temporalUi?.namespace_url || undefined}
+            href={myWorkflowsUrl || temporalUi?.namespace_url || undefined}
             target="_blank"
             rel="noreferrer"
             aria-disabled={temporalUi?.namespace_url ? undefined : true}
             className="button small secondary green"
             title={
               temporalUi
-                ? `Open ${temporalUi.namespace} in the Temporal UI`
+                ? `Open your transfers in ${temporalUi.namespace} in the Temporal UI`
                 : 'Available once the server reports the Temporal UI address'
             }
           >

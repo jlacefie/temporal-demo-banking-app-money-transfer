@@ -162,7 +162,7 @@ func (s *Server) createTransfer(w http.ResponseWriter, r *http.Request, sess *se
 	transferID := uuid.NewString()
 	// The Task Queue is in the ID so Workflows from different deployments
 	// sharing a Namespace don't collide; the session tag keeps browsers apart.
-	workflowID := "transfer-" + s.Config.TaskQueue + "-" + sess.Tag + "-" + transferID
+	workflowID := workflowIDPrefix(s.Config.TaskQueue, sess.Tag) + transferID
 	t := &session.Transfer{
 		ID:           transferID,
 		WorkflowID:   workflowID,
@@ -251,3 +251,9 @@ func (s *Server) getTransfer(w http.ResponseWriter, r *http.Request, sess *sessi
 // timestampLayout is how the server writes times it makes itself: ISO 8601
 // local time, microseconds, no offset, as the Python API wrote them.
 const timestampLayout = "2006-01-02T15:04:05.000000"
+
+// workflowIDPrefix starts the Workflow ID of every transfer a session starts:
+// transfer-<task queue>-<session tag>-.
+func workflowIDPrefix(taskQueue, sessionTag string) string {
+	return "transfer-" + taskQueue + "-" + sessionTag + "-"
+}

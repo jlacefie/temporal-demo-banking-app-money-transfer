@@ -70,6 +70,7 @@ func (s *Server) Public() http.Handler {
 
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/temporal-ui", s.temporalUI)
+	mux.HandleFunc("GET /api/temporal-ui/mine", s.withSession(s.myWorkflows))
 	mux.HandleFunc("GET /api/accounts", s.accounts)
 
 	mux.HandleFunc("GET /api/settings", s.withSession(s.getSettings))
@@ -122,6 +123,14 @@ func (s *Server) temporalUI(w http.ResponseWriter, _ *http.Request) {
 		"namespace":     s.Config.TemporalUINamespace,
 		"namespace_url": s.Config.NamespaceURL(),
 	})
+}
+
+// myWorkflows links to the Temporal UI's Workflow list filtered to this
+// browser's transfers, so presenters sharing a Namespace see only their own.
+// It's a filter, not access control: anyone can clear it in the Temporal UI.
+func (s *Server) myWorkflows(w http.ResponseWriter, _ *http.Request, sess *session.Session) {
+	query := `WorkflowId STARTS_WITH "` + workflowIDPrefix(s.Config.TaskQueue, sess.Tag) + `"`
+	writeJSON(w, http.StatusOK, map[string]string{"workflows_url": s.Config.WorkflowListURL(query)})
 }
 
 func notFound(w http.ResponseWriter, _ *http.Request) {
