@@ -53,14 +53,13 @@ public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {
 
         // Withdraw
         setStep("Withdraw");
-        BankConfirmation withdrawal = activities.withdraw(
-                new BankRequest(input.fromAccount(), input.amount(), idempotencyKey));
+        BankConfirmation withdrawal = activities.withdraw(BankRequest.from(input, idempotencyKey));
 
         // Deposit, and undo the withdrawal if it fails for good
         setStep("Deposit");
         BankConfirmation deposit;
         try {
-            deposit = activities.deposit(new BankRequest(input.toAccount(), input.amount(), idempotencyKey));
+            deposit = activities.deposit(BankRequest.to(input, idempotencyKey));
         } catch (ActivityFailure e) {
             activities.undoWithdraw(withdrawal);
             String reason = e.getCause() instanceof ApplicationFailure cause ? cause.getOriginalMessage() : e.getMessage();
@@ -77,6 +76,7 @@ public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {
         return result;
     }
 
+    // A bank employee approves with the approveTransfer Signal
     @Override
     public void approveTransfer() {
         approved = true;

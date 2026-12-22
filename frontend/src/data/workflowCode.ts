@@ -3,6 +3,8 @@ import type { CodeLanguage } from "../types";
 /**
  * Excerpts of each Worker's real Workflow, so edit them alongside workflows/<language>/.
  * `step` matches the step names Activities report, which is what lights a line up.
+ * Lines with the same `fold` collapse under their `foldHeader` line; a fold opens by
+ * itself while one of its lines is lit.
  */
 export interface CodeLine {
   text: string;
@@ -11,6 +13,10 @@ export interface CodeLine {
   isComment?: boolean;
   isDecorator?: boolean;
   isBlank?: boolean;
+  /** Hidden while its fold is closed. */
+  fold?: string;
+  /** The line that opens and closes this fold, shown with ▸ or ▾. */
+  foldHeader?: string;
 }
 
 const pythonCode: CodeLine[] = [
@@ -236,27 +242,26 @@ const javaCode: CodeLine[] = [
   { text: "    setStep(\"Validate\");", indent: 2, step: "validate" },
   { text: "    activities.validate(input);", indent: 2, step: "validate" },
   { text: "", indent: 0, isBlank: true },
-  { text: "    // Large transfers wait for a bank employee's approval, before any money moves", indent: 2, isComment: true },
-  { text: "    if (input.amount() > APPROVAL_LIMIT) {", indent: 2 },
-  { text: "      setStep(\"Approval\");", indent: 3, step: "approval_wait" },
-  { text: "      activities.registerApproval(input);", indent: 3, step: "approval_wait" },
-  { text: "      if (!Workflow.await(Duration.ofSeconds(APPROVAL_SECONDS), () -> approved)) {", indent: 3, step: "approval_wait" },
-  { text: "        activities.removeApproval();", indent: 4, step: "approval_wait" },
-  { text: "        throw ApplicationFailure.newNonRetryableFailure(", indent: 4, step: "approval_wait" },
-  { text: "          \"Approval not received within \" + APPROVAL_SECONDS + \" seconds\", \"ApprovalTimeout\");", indent: 5, step: "approval_wait" },
-  { text: "      }", indent: 3, step: "approval_wait" },
-  { text: "    }", indent: 2 },
+  { text: "    // Large transfers wait for a bank employee's approval, before any money moves", indent: 2, isComment: true, foldHeader: "approval" },
+  { text: "    if (input.amount() > APPROVAL_LIMIT) {", indent: 2, fold: "approval" },
+  { text: "      setStep(\"Approval\");", indent: 3, step: "approval_wait", fold: "approval" },
+  { text: "      activities.registerApproval(input);", indent: 3, step: "approval_wait", fold: "approval" },
+  { text: "      if (!Workflow.await(Duration.ofSeconds(APPROVAL_SECONDS), () -> approved)) {", indent: 3, step: "approval_wait", fold: "approval" },
+  { text: "        activities.removeApproval();", indent: 4, step: "approval_wait", fold: "approval" },
+  { text: "        throw ApplicationFailure.newNonRetryableFailure(", indent: 4, step: "approval_wait", fold: "approval" },
+  { text: "          \"Approval not received within \" + APPROVAL_SECONDS + \" seconds\", \"ApprovalTimeout\");", indent: 5, step: "approval_wait", fold: "approval" },
+  { text: "      }", indent: 3, step: "approval_wait", fold: "approval" },
+  { text: "    }", indent: 2, fold: "approval" },
   { text: "", indent: 0, isBlank: true },
   { text: "    // Withdraw", indent: 2, isComment: true },
   { text: "    setStep(\"Withdraw\");", indent: 2, step: "withdraw" },
-  { text: "    BankConfirmation withdrawal = activities.withdraw(", indent: 2, step: "withdraw" },
-  { text: "        new BankRequest(input.fromAccount(), input.amount(), idempotencyKey));", indent: 4, step: "withdraw" },
+  { text: "    BankConfirmation withdrawal = activities.withdraw(BankRequest.from(input, idempotencyKey));", indent: 2, step: "withdraw" },
   { text: "", indent: 0, isBlank: true },
   { text: "    // Deposit, and undo the withdrawal if it fails for good", indent: 2, isComment: true },
   { text: "    setStep(\"Deposit\");", indent: 2, step: "deposit" },
   { text: "    BankConfirmation deposit;", indent: 2, step: "deposit" },
   { text: "    try {", indent: 2, step: "deposit" },
-  { text: "      deposit = activities.deposit(new BankRequest(input.toAccount(), input.amount(), idempotencyKey));", indent: 3, step: "deposit" },
+  { text: "      deposit = activities.deposit(BankRequest.to(input, idempotencyKey));", indent: 3, step: "deposit" },
   { text: "    } catch (ActivityFailure e) {", indent: 2, step: "undo_withdraw" },
   { text: "      activities.undoWithdraw(withdrawal);", indent: 3, step: "undo_withdraw" },
   { text: "      throw ApplicationFailure.newNonRetryableFailure(reason, \"DepositFailed\");", indent: 3, step: "undo_withdraw" },
@@ -270,10 +275,11 @@ const javaCode: CodeLine[] = [
   { text: "    return result;", indent: 2 },
   { text: "  }", indent: 1 },
   { text: "", indent: 0, isBlank: true },
-  { text: "  @Override", indent: 1, isDecorator: true },
-  { text: "  public void approveTransfer() {", indent: 1, step: "approval_wait" },
-  { text: "    approved = true;", indent: 2, step: "approval_wait" },
-  { text: "  }", indent: 1, step: "approval_wait" },
+  { text: "  // A bank employee approves with the approveTransfer Signal", indent: 1, isComment: true, foldHeader: "approval" },
+  { text: "  @Override", indent: 1, isDecorator: true, fold: "approval" },
+  { text: "  public void approveTransfer() {", indent: 1, step: "approval_wait", fold: "approval" },
+  { text: "    approved = true;", indent: 2, step: "approval_wait", fold: "approval" },
+  { text: "  }", indent: 1, step: "approval_wait", fold: "approval" },
   { text: "}", indent: 0 },
 ];
 
@@ -290,8 +296,7 @@ const javaBugCode: CodeLine[] = [
   { text: "    String idempotencyKey = Workflow.randomUUID().toString();", indent: 2 },
   { text: "", indent: 0, isBlank: true },
   { text: "    activities.validate(input);", indent: 2, step: "validate" },
-  { text: "    BankConfirmation withdrawal = activities.withdraw(", indent: 2, step: "withdraw" },
-  { text: "        new BankRequest(input.fromAccount(), input.amount(), idempotencyKey));", indent: 4, step: "withdraw" },
+  { text: "    BankConfirmation withdrawal = activities.withdraw(BankRequest.from(input, idempotencyKey));", indent: 2, step: "withdraw" },
   { text: "", indent: 0, isBlank: true },
   { text: "    // A plain exception fails the Workflow Task, not the Workflow, so the", indent: 2, isComment: true },
   { text: "    // transfer stays Running and Temporal retries the task until the code is fixed.", indent: 2, isComment: true },
@@ -299,8 +304,7 @@ const javaBugCode: CodeLine[] = [
   { text: "      throw new IllegalStateException(\"Simulated bug - fix me!\");", indent: 3, step: "withdraw" },
   { text: "    }", indent: 2, step: "withdraw" },
   { text: "", indent: 0, isBlank: true },
-  { text: "    BankConfirmation deposit = activities.deposit(", indent: 2, step: "deposit" },
-  { text: "        new BankRequest(input.toAccount(), input.amount(), idempotencyKey));", indent: 4, step: "deposit" },
+  { text: "    BankConfirmation deposit = activities.deposit(BankRequest.to(input, idempotencyKey));", indent: 2, step: "deposit" },
   { text: "    TransferResult result = new TransferResult(", indent: 2, step: "send_notification_success" },
   { text: "        withdrawal.confirmationId(), deposit.confirmationId());", indent: 4, step: "send_notification_success" },
   { text: "    activities.sendNotification(result);", indent: 2, step: "send_notification_success" },

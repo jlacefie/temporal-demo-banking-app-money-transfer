@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { workflowSnippets } from '../data/workflowCode'
 import { PaneCollapseButton } from '../kit'
 import { stepState } from '../transferSteps'
@@ -260,12 +260,21 @@ export function TemporalCodeView({ events, scenario, language, onLanguageChange 
   const approxLineCount = Math.round(code.lines.filter((line) => !line.isBlank).length / 10) * 10
   const preRef = useRef<HTMLPreElement>(null)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
+  // Folds the presenter opened or closed, by language and fold; the rest follow the transfer.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
 
   // The step that moved most recently is the one the Workflow is on, except that
   // a wait stays lit until it clears, whatever else reports in meanwhile.
   const waiting = stepState('approval_wait', events).status === 'waiting'
   const currentStep = waiting ? 'approval_wait' : events.at(-1)?.step
   const currentStatus = currentStep ? stepState(currentStep, events).status : undefined
+
+  // A fold is open if the presenter opened it, or, until they choose, while one of its lines is lit.
+  const isOpen = (fold: string) =>
+    toggled[`${language}:${fold}`] ??
+    code.lines.some((line) => line.fold === fold && currentStep !== undefined && line.step === currentStep)
+  const toggle = (fold: string) =>
+    setToggled((prev) => ({ ...prev, [`${language}:${fold}`]: !isOpen(fold) }))
 
   useEffect(() => {
     preRef.current?.querySelector('.ln.hl')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -300,9 +309,28 @@ export function TemporalCodeView({ events, scenario, language, onLanguageChange 
         aria-label={`Money transfer Workflow, ${code.label}`}
       >
         {code.lines.map((line, i) => {
+          if (line.fold && !isOpen(line.fold)) return null
           const lit = currentStep !== undefined && line.step === currentStep
+          // Number each line by its place in the excerpt, so hidden lines leave a gap.
+          const number = { counterSet: `line ${i}` }
+          if (line.foldHeader) {
+            const fold = line.foldHeader
+            const open = isOpen(fold)
+            // Count this block only: the lines right after the header that belong to its fold.
+            let hidden = 0
+            while (code.lines[i + 1 + hidden]?.fold === fold) hidden++
+            return (
+              <span key={i} className="ln fold" style={number}>
+                <button type="button" className="fold-toggle" aria-expanded={open} onClick={() => toggle(fold)}>
+                  <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+                  {tokenizeLine(line.text, SYNTAX[language])}
+                  {!open && <span className="fold-count"> … {hidden} lines</span>}
+                </button>
+              </span>
+            )
+          }
           return (
-            <span key={i} className={lit ? 'ln hl' : 'ln'} data-status={lit ? currentStatus : undefined}>
+            <span key={i} className={lit ? 'ln hl' : 'ln'} data-status={lit ? currentStatus : undefined} style={number}>
               {line.isBlank ? '' : tokenizeLine(line.text, SYNTAX[language])}
             </span>
           )

@@ -19,8 +19,7 @@ public class AccountTransferWorkflowRecoverableFailureImpl implements AccountTra
         String idempotencyKey = Workflow.randomUUID().toString();
 
         activities.validate(input);
-        BankConfirmation withdrawal = activities.withdraw(
-                new BankRequest(input.fromAccount(), input.amount(), idempotencyKey));
+        BankConfirmation withdrawal = activities.withdraw(BankRequest.from(input, idempotencyKey));
 
         // A plain exception fails the Workflow Task, not the Workflow, so the
         // transfer stays Running and Temporal retries the task until the code is fixed.
@@ -28,8 +27,7 @@ public class AccountTransferWorkflowRecoverableFailureImpl implements AccountTra
             throw new IllegalStateException("Simulated bug - fix me!");
         }
 
-        BankConfirmation deposit = activities.deposit(
-                new BankRequest(input.toAccount(), input.amount(), idempotencyKey));
+        BankConfirmation deposit = activities.deposit(BankRequest.to(input, idempotencyKey));
         TransferResult result = new TransferResult(
                 withdrawal.confirmationId(), deposit.confirmationId());
         activities.sendNotification(result);
