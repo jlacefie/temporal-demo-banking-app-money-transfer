@@ -14,6 +14,7 @@ make demo ENCRYPT=1                        # Local + payload encryption
 make demo CLOUD_ENV=cloud.env              # Temporal Cloud
 make demo CLOUD_ENV=cloud.env ENCRYPT=1    # Cloud + encryption
 make demo WORKER=go                        # Run the Worker in another SDK
+make ide WORKER=java                       # Everything but the Worker, which you run from your IDE
 make down                                  # Stop it
 ```
 
@@ -248,6 +249,29 @@ make test    # go vet and go test -race on the server; the Go and Java Worker te
 `make test` doesn't cover the other Workers, and skips the Go tests that start a Temporal dev server; run those with `go test ./...` in `workflows/go` with the `temporal` CLI installed. `make worker WORKER=<language>` compiles one in its image. The excerpts in `frontend/src/data/workflowCode.ts` are copied by hand, so update them when a Workflow changes.
 
 In `make dev`, a save under `server/` rebuilds and restarts the server in a few seconds, which forgets every browser's session, and Vite reloads the app. Use the app on :5173: the copy on :8000 is the one built into the server. The Worker doesn't reload. Restart the Python Worker after an edit with `docker compose restart worker-python`, and rebuild the others with `make worker WORKER=<language>`.
+
+### Run a Worker from your IDE
+
+To step through Workflow code, or to fix the Bug in Workflow code by hand as the SA demo certification does, run the Worker from your IDE and everything else in Docker:
+
+```bash
+make ide WORKER=java     # Temporal, the app and the fake bank; no Worker container
+```
+
+`make ide` stops any Worker container, starts the rest, and publishes the server's Worker callback port on `127.0.0.1:8001` only. Then start the Worker from your IDE with one environment variable, `BANKING_BACKEND_URL=http://127.0.0.1:8001`. Every Worker connects to Temporal at `localhost:7233` by default. Add `BANKING_ENCRYPT=1` if you ran `make ide ENCRYPT=1`, and the `TEMPORAL_` settings from your env file if you ran it with `CLOUD_ENV`.
+
+| Worker | Run this in your IDE | Or from a terminal, with `BANKING_BACKEND_URL` set |
+|---|---|---|
+| Java | main class `banking.BankingWorker` (Gradle project in `workflows/java`) | `cd workflows/java && gradle run` |
+| Go | `workflows/go/main.go` | `cd workflows/go && go run .` |
+| Python | module `banking_workflows.worker` (uv project at the repository root) | `uv run --package banking-demo-workflows worker` |
+| TypeScript | `workflows/typescript/src/worker.ts`, after `npm install` and `npm run build` | `cd workflows/typescript && npm install && npm run build && npm start` |
+| .NET | `workflows/dotnet/BankingWorker.csproj` | `cd workflows/dotnet && dotnet run` |
+| Ruby | `workflows/ruby/worker.rb`, after `bundle install` | `cd workflows/ruby && bundle install && bundle exec ruby worker.rb` |
+| PHP | RoadRunner runs `worker.php`: start `rr serve -c .rr.yaml` in `workflows/php`, after `composer install` | `cd workflows/php && composer install && rr serve -c .rr.yaml` |
+| Rust | `workflows/rust/src/main.rs` (Cargo project) | `cd workflows/rust && cargo run --release` |
+
+Each needs that language's toolchain; see the versions under [Without Docker](#without-docker). Run one Worker at a time. Stop the stack with `make down`.
 
 ### Without Docker
 

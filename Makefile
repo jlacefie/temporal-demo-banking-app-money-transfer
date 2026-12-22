@@ -5,6 +5,7 @@
 #   make demo CLOUD_ENV=cloud.env    run against Temporal Cloud instead (see cloud.env.example)
 #   make demo WORKER=go              run the Worker in another SDK: python (the default), go,
 #                                    typescript, java, dotnet, ruby, php or rust
+#   make ide WORKER=java             everything but the Worker; run the Worker from your IDE
 #
 # Pass the same ENCRYPT, CLOUD_ENV and WORKER to dev, worker and logs.
 
@@ -12,7 +13,9 @@ ENCRYPT ?=
 CLOUD_ENV ?=
 WORKER ?= python
 
-ifeq ($(filter $(WORKER),python go typescript java dotnet ruby php rust),)
+WORKERS = python go typescript java dotnet ruby php rust
+
+ifeq ($(filter $(WORKER),$(WORKERS)),)
 $(error WORKER=$(WORKER) isn't one of python, go, typescript, java, dotnet, ruby, php, rust)
 endif
 
@@ -28,7 +31,7 @@ COMPOSE = BANKING_ENCRYPT=$(ENCRYPT) docker compose \
 	--profile $(WORKER)
 
 .DEFAULT_GOAL := help
-.PHONY: help demo dev worker reset test logs down
+.PHONY: help demo ide dev worker reset test logs down
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z]+:.*## / {printf "  make %-7s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -40,6 +43,35 @@ demo: ## Build the images and start the whole stack in the background
 	@echo "  App:       http://localhost:8000"
 	@echo "  Temporal:  $(if $(CLOUD_ENV),the Namespace in $(CLOUD_ENV),http://localhost:8233)"
 	$(if $(ENCRYPT),@echo "  Codec:     http://localhost:8081 (set it as the codec endpoint in the Temporal UI)")
+	@echo ""
+	@echo "  Stop it with: make down"
+
+# How to start each Worker from its folder, as `make ide` prints it. An IDE runs
+# the same entry point: see "Run a Worker from your IDE" in the README.
+IDE_RUN_python     = uv run --package banking-demo-workflows worker   (banking_workflows/worker.py, from the repository root)
+IDE_RUN_go         = cd workflows/go && go run .   (main.go)
+IDE_RUN_typescript = cd workflows/typescript && npm install && npm run build && npm start   (src/worker.ts)
+IDE_RUN_java       = cd workflows/java && gradle run   (main class banking.BankingWorker)
+IDE_RUN_dotnet     = cd workflows/dotnet && dotnet run   (Program.cs)
+IDE_RUN_ruby       = cd workflows/ruby && bundle install && bundle exec ruby worker.rb
+IDE_RUN_php        = cd workflows/php && composer install && rr serve -c .rr.yaml
+IDE_RUN_rust       = cd workflows/rust && cargo run --release   (src/main.rs)
+
+ide: ## Start everything but the Worker, and publish the callback port, to run the Worker from your IDE
+	docker compose --profile "*" rm --stop --force $(addprefix worker-,$(WORKERS))
+	$(COMPOSE) --file docker-compose.yml --file docker-compose.ide.yml up --build --detach --wait \
+		$(if $(CLOUD_ENV),,temporal) backend $(if $(ENCRYPT),codec-server)
+	@echo ""
+	@echo "  App:       http://localhost:8000"
+	@echo "  Temporal:  $(if $(CLOUD_ENV),the Namespace in $(CLOUD_ENV),localhost:7233; UI at http://localhost:8233)"
+	@echo ""
+	@echo "  Now start the $(WORKER) Worker from your IDE, with this environment variable:"
+	@echo "    BANKING_BACKEND_URL=http://127.0.0.1:8001"
+	$(if $(ENCRYPT),@echo "    BANKING_ENCRYPT=1")
+	$(if $(CLOUD_ENV),@echo "    and the TEMPORAL_ settings from $(CLOUD_ENV)")
+	@echo "  From a terminal, at the repository root:"
+	@echo "    export BANKING_BACKEND_URL=http://127.0.0.1:8001"
+	@echo "    $(IDE_RUN_$(WORKER))"
 	@echo ""
 	@echo "  Stop it with: make down"
 
