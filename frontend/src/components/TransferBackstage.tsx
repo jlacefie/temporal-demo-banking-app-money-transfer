@@ -141,17 +141,25 @@ export function TransferBackstage({
 
 /** Sends the approval Signal from right here, so the presenter needn't switch to Bank Operations. */
 function ApprovalBanner({ transferId }: { transferId: string }) {
+  type Decision = 'approve' | 'deny'
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const [decision, setDecision] = useState<Decision | null>(null)
 
-  const approve = async () => {
+  // Both buttons call the same endpoints as the Bank operations tab, which Signal the Workflow.
+  const decide = async (action: Decision) => {
+    setDecision(action)
     setState('sending')
     try {
-      const res = await fetch(`/api/bank/approve/${transferId}`, { method: 'POST' })
+      const res = await fetch(`/api/bank/${action}/${transferId}`, { method: 'POST' })
       setState(res.ok ? 'sent' : 'error')
     } catch {
       setState('error')
     }
   }
+
+  const busy = state === 'sending' || state === 'sent'
+  const label = (action: Decision, idle: string, sent: string) =>
+    decision !== action ? idle : state === 'sent' ? sent : state === 'sending' ? 'Sending…' : idle
 
   return (
     <div className="state-banner">
@@ -159,16 +167,14 @@ function ApprovalBanner({ transferId }: { transferId: string }) {
       <span>
         {state === 'error'
           ? 'Not ready yet. Try again in a second.'
-          : 'A bank employee has 30 seconds to approve. Approve here or on the Bank operations tab.'}
+          : 'A bank employee has 30 seconds to approve or deny. Decide here or on the Bank operations tab.'}
       </span>
-      <div className="mt-1">
-        <button
-          type="button"
-          onClick={approve}
-          disabled={state === 'sending' || state === 'sent'}
-          className="button small primary green"
-        >
-          {state === 'sent' ? 'Approval sent' : state === 'sending' ? 'Sending…' : 'Approve transfer'}
+      <div className="mt-1 flex gap-3">
+        <button type="button" onClick={() => decide('approve')} disabled={busy} className="button small primary green">
+          {label('approve', 'Approve transfer', 'Approval sent')}
+        </button>
+        <button type="button" onClick={() => decide('deny')} disabled={busy} className="button small secondary ultraviolet">
+          {label('deny', 'Deny transfer', 'Denial sent')}
         </button>
       </div>
     </div>
