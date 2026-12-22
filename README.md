@@ -67,7 +67,7 @@ make worker WORKER=typescript    # Rebuild and restart it alone
 | TypeScript | `typescript` | `@temporalio/*` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Java | `java` | `io.temporal:temporal-sdk` | `DynamicWorkflow` |
 | .NET | `dotnet` | `Temporalio` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
-| Ruby | `ruby` | `temporalio` | `workflow_dynamic` |
+| Ruby | `ruby` | `temporalio` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | PHP | `php` | `temporal/sdk` on RoadRunner | A small subclass per name, because the SDK has no dynamic Workflows |
 | Rust | `rust` | `temporalio-sdk` | A small type per name, because the SDK has no dynamic Workflows |
 
