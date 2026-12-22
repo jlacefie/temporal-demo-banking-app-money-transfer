@@ -4,18 +4,21 @@
   "private": true,
   "engines": { "node": ">=22" },
   "scripts": {
-    "build": "tsc",
-    "start": "node lib/worker.js"
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node lib/worker.js",
+    "test": "tsc && node --test --test-concurrency=1 \"lib/test/*.test.js\""
   },
   "dependencies": {
-    "@temporalio/activity": "1.25.0",
-    "@temporalio/common": "1.25.0",
-    "@temporalio/envconfig": "1.25.0",
-    "@temporalio/proto": "1.25.0",
-    "@temporalio/worker": "1.25.0",
-    "@temporalio/workflow": "1.25.0"
+    "@temporalio/activity": "1.28.0",
+    "@temporalio/common": "1.28.0",
+    "@temporalio/envconfig": "1.28.0",
+    "@temporalio/proto": "1.28.0",
+    "@temporalio/worker": "1.28.0",
+    "@temporalio/workflow": "1.28.0"
   },
   "devDependencies": {
+    "@temporalio/client": "1.28.0",
+    "@temporalio/testing": "1.28.0",
     "@types/node": "^22",
     "typescript": "^5.9"
   }

@@ -64,7 +64,7 @@ make worker WORKER=typescript    # Rebuild and restart it alone
 |---|---|---|---|
 | Python | `python` | `temporalio` | `AccountTransferWorkflow`, plus a dynamic Workflow for the other five |
 | Go | `go` | `go.temporal.io/sdk` | The same function registered under each name |
-| TypeScript | `typescript` | `@temporalio/*` | A dynamic Workflow, the default export |
+| TypeScript | `typescript` | `@temporalio/*` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Java | `java` | `io.temporal:temporal-sdk` | `DynamicWorkflow` |
 | .NET | `dotnet` | `Temporalio` | `[Workflow(Dynamic = true)]` |
 | Ruby | `ruby` | `temporalio` | `workflow_dynamic` |
@@ -243,7 +243,7 @@ The client IP is the TCP peer unless that peer is a trusted proxy; then it is th
 
 ```bash
 make dev     # The stack plus a Vite dev server on :5173; the server rebuilds when a file under server/ changes
-make test    # go vet and go test -race on the server; the Go and Java Worker tests; Ruff on the Python Worker; type-check, ESLint and build the frontend
+make test    # go vet and go test -race on the server; the Go, Java and TypeScript Worker tests; Ruff on the Python Worker; type-check, ESLint and build the frontend
 ```
 
 `make test` doesn't cover the other Workers, and skips the Go tests that start a Temporal dev server; run those with `go test ./...` in `workflows/go` with the `temporal` CLI installed. `make worker WORKER=<language>` compiles one in its image. The excerpts in `frontend/src/data/workflowCode.ts` are copied by hand, so update them when a Workflow changes.
