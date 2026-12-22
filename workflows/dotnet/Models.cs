@@ -1,19 +1,44 @@
 using System.Text.Json.Serialization;
+using Temporalio.Workflows;
 
 namespace Banking;
 
+/// <summary>What the app sends to start a transfer. Field names match the API's JSON.</summary>
 public record TransferInput(
     [property: JsonPropertyName("amount")] double Amount,
     [property: JsonPropertyName("fromAccount")] string FromAccount,
     [property: JsonPropertyName("toAccount")] string ToAccount);
 
-public record DepositResponse([property: JsonPropertyName("chargeId")] string ChargeId);
+/// <summary>
+/// A withdraw or deposit at the bank. The idempotency key lets the bank spot a
+/// retried call.
+/// </summary>
+public record BankRequest(
+    [property: JsonPropertyName("account")] string Account,
+    [property: JsonPropertyName("amount")] double Amount,
+    [property: JsonPropertyName("idempotencyKey")] string IdempotencyKey);
 
-public record TransferOutput([property: JsonPropertyName("depositResponse")] DepositResponse DepositResponse);
+/// <summary>The bank's record of a withdraw, deposit or undo.</summary>
+public record BankConfirmation([property: JsonPropertyName("confirmationId")] string ConfirmationId);
 
-public record TransferStatus(
-    [property: JsonPropertyName("progressPercentage")] int ProgressPercentage,
-    [property: JsonPropertyName("transferState")] string TransferState,
-    [property: JsonPropertyName("workflowStatus")] string WorkflowStatus,
-    [property: JsonPropertyName("chargeResult")] DepositResponse ChargeResult,
-    [property: JsonPropertyName("approvalTime")] int ApprovalTime);
+/// <summary>What a finished transfer returns: the bank's confirmation for each side.</summary>
+public record TransferResult(
+    [property: JsonPropertyName("withdrawalId")] string WithdrawalId,
+    [property: JsonPropertyName("depositId")] string DepositId);
+
+/// <summary>Settings the Workflows, the Workers and the tests share.</summary>
+public static class Transfer
+{
+    /// <summary>The Task Queue, when TEMPORAL_TASK_QUEUE isn't set.</summary>
+    public const string TaskQueue = "MoneyTransfer";
+
+    /// <summary>
+    /// The Workflow Type of the Bug in Workflow scenario. Both versions of its
+    /// code register under it.
+    /// </summary>
+    public const string BugWorkflowType = "AccountTransferWorkflowRecoverableFailure";
+
+    // This demo uses Temporal's default Retry Policy. To adjust retries, set a RetryPolicy.
+    // See https://docs.temporal.io/encyclopedia/retry-policies
+    public static ActivityOptions ActivityOptions => new() { StartToCloseTimeout = TimeSpan.FromSeconds(5) };
+}

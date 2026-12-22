@@ -66,7 +66,7 @@ make worker WORKER=typescript    # Rebuild and restart it alone
 | Go | `go` | `go.temporal.io/sdk` | The same function registered under each name |
 | TypeScript | `typescript` | `@temporalio/*` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Java | `java` | `io.temporal:temporal-sdk` | `DynamicWorkflow` |
-| .NET | `dotnet` | `Temporalio` | `[Workflow(Dynamic = true)]` |
+| .NET | `dotnet` | `Temporalio` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Ruby | `ruby` | `temporalio` | `workflow_dynamic` |
 | PHP | `php` | `temporal/sdk` on RoadRunner | A small subclass per name, because the SDK has no dynamic Workflows |
 | Rust | `rust` | `temporalio-sdk` | A small type per name, because the SDK has no dynamic Workflows |
@@ -243,7 +243,7 @@ The client IP is the TCP peer unless that peer is a trusted proxy; then it is th
 
 ```bash
 make dev     # The stack plus a Vite dev server on :5173; the server rebuilds when a file under server/ changes
-make test    # go vet and go test -race on the server; the Go, Java, TypeScript and Python Worker tests, with Ruff on the Python Worker; type-check, ESLint and build the frontend
+make test    # go vet and go test -race on the server; the Go, Java, TypeScript, Python and .NET Worker tests, with Ruff on the Python Worker; type-check, ESLint and build the frontend
 ```
 
 `make test` doesn't cover the other Workers, and skips the Go tests that start a Temporal dev server; run those with `go test ./...` in `workflows/go` with the `temporal` CLI installed. `make worker WORKER=<language>` compiles one in its image. The excerpts in `frontend/src/data/workflowCode.ts` are copied by hand, so update them when a Workflow changes.
@@ -290,7 +290,7 @@ BANKING_ENCRYPT=1 BANKING_BACKEND_URL=http://127.0.0.1:8001 uv run --package ban
 uv run --package banking-demo-workflows python -m banking_workflows.codec_server         # Codec server on :8081
 ```
 
-`go run .` builds the server without the app inside, so it answers the API and Vite serves the app. `./scripts/start.sh --worker <language>` picks the Worker. Without Docker that needs the language's own toolchain: Go 1.26, Node 22, JDK 21 with Gradle, .NET 8, Ruby 3.4 with Bundler, PHP 8.4 with Composer and RoadRunner, or Rust 1.92 with `protoc`.
+`go run .` builds the server without the app inside, so it answers the API and Vite serves the app. `./scripts/start.sh --worker <language>` picks the Worker. Without Docker that needs the language's own toolchain: Go 1.26, Node 22, JDK 21 with Gradle, .NET 10, Ruby 3.4 with Bundler, PHP 8.4 with Composer and RoadRunner, or Rust 1.92 with `protoc`.
 
 ## Settings
 
