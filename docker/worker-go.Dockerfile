@@ -6,6 +6,10 @@ RUN go mod download
 COPY workflows/go/ .
 RUN CGO_ENABLED=0 go build -o /worker .
 
+# make test: vet and test. -short skips the tests that start a Temporal dev server.
+FROM build AS test
+RUN go vet ./... && go test -short ./...
+
 FROM alpine:3.22
 # ca-certificates verifies Temporal Cloud's TLS certificate.
 RUN apk add --no-cache ca-certificates \

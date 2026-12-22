@@ -242,10 +242,10 @@ The client IP is the TCP peer unless that peer is a trusted proxy; then it is th
 
 ```bash
 make dev     # The stack plus a Vite dev server on :5173; the server rebuilds when a file under server/ changes
-make test    # go vet and go test -race on the server; Ruff on the Python Worker; type-check, ESLint and build the frontend
+make test    # go vet and go test -race on the server; the Go and Java Worker tests; Ruff on the Python Worker; type-check, ESLint and build the frontend
 ```
 
-`make test` doesn't cover the other Workers. `make worker WORKER=<language>` compiles one in its image. The excerpts in `frontend/src/data/workflowCode.ts` are copied by hand, so update them when a Workflow changes.
+`make test` doesn't cover the other Workers, and skips the Go tests that start a Temporal dev server; run those with `go test ./...` in `workflows/go` with the `temporal` CLI installed. `make worker WORKER=<language>` compiles one in its image. The excerpts in `frontend/src/data/workflowCode.ts` are copied by hand, so update them when a Workflow changes.
 
 In `make dev`, a save under `server/` rebuilds and restarts the server in a few seconds, which forgets every browser's session, and Vite reloads the app. Use the app on :5173: the copy on :8000 is the one built into the server. The Worker doesn't reload. Restart the Python Worker after an edit with `docker compose restart worker-python`, and rebuild the others with `make worker WORKER=<language>`.
 
