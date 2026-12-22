@@ -1,8 +1,9 @@
 import { hostname } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { DataConverter } from '@temporalio/common';
-import { bundleWorkflowCode, type NativeConnection, Worker, type WorkflowBundle } from '@temporalio/worker';
+import { type NativeConnection, Worker } from '@temporalio/worker';
 import { consoleLogger, type BugQueue, type Logger } from './backend';
+import { bundlePath } from './bundles';
 
 /** The Bug in Workflow code versions: v1 has the bug, v2 has the fix. */
 export const BUG_VERSION = 'v1';
@@ -47,7 +48,6 @@ interface Running {
  */
 export class BugWorkerManager {
   private readonly running = new Map<string, Running>();
-  private readonly bundles = new Map<string, Promise<WorkflowBundle>>();
   private readonly logger: Logger;
   /** Syncs and the final stop run one at a time, in order. */
   private queue: Promise<void> = Promise.resolve();
@@ -115,18 +115,6 @@ export class BugWorkerManager {
     return result;
   }
 
-  /** Each version's Workflow code, bundled once and shared by its Workers. */
-  private bundle(version: string): Promise<WorkflowBundle> {
-    let bundle = this.bundles.get(version);
-    if (!bundle) {
-      const module = version === FIXED_VERSION ? './bugWorkflowV2' : './bugWorkflowV1';
-      bundle = bundleWorkflowCode({ workflowsPath: require.resolve(module) });
-      bundle.catch(() => this.bundles.delete(version));
-      this.bundles.set(version, bundle);
-    }
-    return bundle;
-  }
-
   private async start(queue: string, version: string): Promise<void> {
     const prefix = version === FIXED_VERSION ? 'v2-fixed@' : 'v1-bug@';
     // pid@host, as the SDK's own default Worker identity has it.
@@ -139,7 +127,8 @@ export class BugWorkerManager {
       namespace: this.options.namespace,
       taskQueue: queue,
       identity,
-      workflowBundle: await this.bundle(version),
+      // Each version's Workflow code, bundled by `npm run build`.
+      workflowBundle: { codePath: bundlePath(version === FIXED_VERSION ? 'bugV2' : 'bugV1') },
       activities: this.options.activities,
       dataConverter: this.options.dataConverter,
       maxConcurrentWorkflowTaskExecutions: 2,
@@ -151,10 +140,14 @@ export class BugWorkerManager {
       shutdownGraceTime: '5 seconds',
     });
     const running: Running = { version, identity, worker, done: Promise.resolve() };
-    running.done = worker.run().catch((err) => {
+    running.done = worker.run().catch(async (err) => {
       this.logger.error('Bug in Workflow: a Worker failed', { identity, task_queue: queue, error: (err as Error).message });
-      // The next check starts a new one.
-      if (this.running.get(queue) === running) this.running.delete(queue);
+      // The next check starts a new one. stop() reports the Workers it stops,
+      // so report only one that failed while still listed.
+      if (this.running.get(queue) === running) {
+        this.running.delete(queue);
+        await this.options.control.reportWorker(queue, identity, version, 'stopped');
+      }
     });
     this.running.set(queue, running);
     await this.options.control.reportWorker(queue, identity, version, 'started');

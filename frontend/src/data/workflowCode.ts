@@ -307,7 +307,7 @@ const typescriptCode: CodeLine[] = [
   { text: "  try {", indent: 1, step: "deposit" },
   { text: "    deposit = await activities.deposit({ account: input.toAccount, amount: input.amount, idempotencyKey });", indent: 2, step: "deposit" },
   { text: "  } catch (err) {", indent: 1, step: "undo_withdraw" },
-  { text: "    if (!(err instanceof ActivityFailure)) throw err;", indent: 2, step: "undo_withdraw" },
+  { text: "    if (!(err instanceof ActivityFailure) || isCancellation(err)) throw err;", indent: 2, step: "undo_withdraw" },
   { text: "    await activities.undoWithdraw(withdrawal);", indent: 2, step: "undo_withdraw" },
   { text: "    throw ApplicationFailure.nonRetryable(reason(err), 'DepositFailed');", indent: 2, step: "undo_withdraw" },
   { text: "  }", indent: 1 },

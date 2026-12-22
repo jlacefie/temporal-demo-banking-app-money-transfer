@@ -4,6 +4,7 @@ import { createActivities } from './activities';
 import { BackendClient } from './backend';
 import { BankClient } from './bank';
 import { BugWorkerManager } from './bugWorkers';
+import { bundlePath } from './bundles';
 import { EncryptionCodec } from './codec';
 import { TASK_QUEUE } from './workflows';
 
@@ -36,7 +37,8 @@ async function main() {
     connection,
     namespace: namespace ?? 'default',
     taskQueue,
-    workflowsPath: require.resolve('./workflows'),
+    // Bundled by `npm run build`, so the Worker starts without the bundler.
+    workflowBundle: { codePath: bundlePath('transfer') },
     activities,
     dataConverter,
     shutdownGraceTime: '10 seconds',

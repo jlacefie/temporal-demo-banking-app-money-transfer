@@ -5,6 +5,7 @@ import {
   ApplicationFailure,
   condition,
   defineSignal,
+  isCancellation,
   proxyActivities,
   setHandler,
   upsertSearchAttributes,
@@ -85,7 +86,7 @@ export async function AccountTransferWorkflow(input: TransferInput): Promise<Tra
   try {
     deposit = await activities.deposit({ account: input.toAccount, amount: input.amount, idempotencyKey });
   } catch (err) {
-    if (!(err instanceof ActivityFailure)) throw err;
+    if (!(err instanceof ActivityFailure) || isCancellation(err)) throw err;
     await activities.undoWithdraw(withdrawal);
     throw ApplicationFailure.nonRetryable(reason(err), 'DepositFailed');
   }

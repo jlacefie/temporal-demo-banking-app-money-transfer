@@ -89,7 +89,9 @@ export class BankClient {
       status = response.status;
       text = await response.text();
     } catch (err) {
-      // A cancelled Activity stops here and reports the cancellation.
+      // When the Worker shuts down, it cancels its running Activities: the
+      // call stops here and the Activity reports the cancellation. These
+      // Activities don't heartbeat, so a Workflow cancellation doesn't reach them.
       if (signal?.aborted) throw signal.reason;
       throw new BankError(503, `The bank can't be reached: ${(err as Error).message}`);
     }

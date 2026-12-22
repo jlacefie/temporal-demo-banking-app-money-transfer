@@ -7,11 +7,12 @@ import { WorkflowFailedError, type WorkflowHandle } from '@temporalio/client';
 import { ApplicationFailure } from '@temporalio/common';
 import { temporal } from '@temporalio/proto';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
-import { bundleWorkflowCode, DefaultLogger, Runtime, Worker, type WorkflowBundle } from '@temporalio/worker';
+import { DefaultLogger, Runtime, Worker, type WorkflowBundlePath as WorkflowBundle } from '@temporalio/worker';
 import { createActivities } from '../activities';
 import { BackendClient } from '../backend';
 import { BankClient } from '../bank';
 import { BUG_WORKFLOW_TYPE } from '../bugWorkflow';
+import { bundlePath } from '../bundles';
 import type { TransferInput, TransferResult } from '../types';
 import type { Activities } from '../workflows';
 import { fakeAPI, large, small, waitFor } from './helpers';
@@ -70,9 +71,10 @@ async function failureOf(result: Promise<unknown>): Promise<ApplicationFailure> 
 
 describe('AccountTransferWorkflow', () => {
   let env: TestWorkflowEnvironment;
-  let transfer: WorkflowBundle;
-  let bugV1: WorkflowBundle;
-  let bugV2: WorkflowBundle;
+  // The bundles `npm test` builds, as the Workers load them.
+  const transfer: WorkflowBundle = { codePath: bundlePath('transfer') };
+  const bugV1: WorkflowBundle = { codePath: bundlePath('bugV1') };
+  const bugV2: WorkflowBundle = { codePath: bundlePath('bugV2') };
 
   before(async () => {
     env = await TestWorkflowEnvironment.createTimeSkipping();
@@ -81,11 +83,6 @@ describe('AccountTransferWorkflow', () => {
       namespace: env.namespace ?? 'default',
       searchAttributes: { Step: temporal.api.enums.v1.IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD },
     });
-    [transfer, bugV1, bugV2] = await Promise.all(
-      ['../workflows', '../bugWorkflowV1', '../bugWorkflowV2'].map((path) =>
-        bundleWorkflowCode({ workflowsPath: require.resolve(path), logger: quietLogger }),
-      ),
-    );
   });
 
   after(async () => {
@@ -273,17 +270,3 @@ describe('AccountTransferWorkflow', () => {
     await Worker.runReplayHistory({ workflowBundle: bugV2, replayName: 'bug-stuck' }, history);
   });
 });
-
-/** Keeps the bundler's progress lines out of the test output. */
-const quietLogger = {
-  log() {},
-  trace() {},
-  debug() {},
-  info() {},
-  warn(message: string) {
-    console.warn(message);
-  },
-  error(message: string) {
-    console.error(message);
-  },
-};
