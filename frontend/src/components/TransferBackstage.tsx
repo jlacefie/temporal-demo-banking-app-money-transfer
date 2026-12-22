@@ -171,10 +171,10 @@ function ApprovalBanner({ transferId }: { transferId: string }) {
       </span>
       <div className="mt-1 flex gap-3">
         <button type="button" onClick={() => decide('approve')} disabled={busy} className="button small primary green">
-          {label('approve', 'Approve transfer', 'Approval sent')}
+          {label('approve', 'Approve', 'Approved')}
         </button>
         <button type="button" onClick={() => decide('deny')} disabled={busy} className="button small secondary ultraviolet">
-          {label('deny', 'Deny transfer', 'Denial sent')}
+          {label('deny', 'Deny', 'Denied')}
         </button>
       </div>
     </div>
