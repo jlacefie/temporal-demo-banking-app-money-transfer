@@ -27,7 +27,9 @@ WORKDIR /app
 ENV BUNDLE_FROZEN=1 \
     BUNDLE_WITHOUT=test
 COPY --from=gems /usr/local/bundle/ /usr/local/bundle/
-COPY workflows/ruby/ .
+# Only what the Worker runs: no tests or saved histories.
+COPY workflows/ruby/Gemfile workflows/ruby/Gemfile.lock workflows/ruby/worker.rb ./
+COPY workflows/ruby/lib/ lib/
 
 # A numeric UID lets Kubernetes' runAsNonRoot check it without a lookup.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app

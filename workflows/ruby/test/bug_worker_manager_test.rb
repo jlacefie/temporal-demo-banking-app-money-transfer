@@ -159,20 +159,36 @@ class BugWorkerManagerTest < Minitest::Test
   end
 
   def test_removes_and_reports_a_worker_that_fails
-    # A plugin that makes the Worker's run fail shortly after it starts.
-    crash = Temporalio::SimplePlugin.new(name: 'crash', run_context: proc do
-      sleep 0.2
+    # A plugin that makes the first Worker fail: it runs, shuts down after
+    # 0.2 seconds, and then raises. Later Workers run normally.
+    runs = 0
+    crash = Temporalio::SimplePlugin.new(name: 'crash', run_context: proc do |options, next_call|
+      runs += 1
+      next next_call.call(options) unless runs == 1
+
+      cancellation, cancel = Temporalio::Cancellation.new(options.cancellation)
+      Thread.new do
+        sleep 0.2
+        cancel.call
+      end
+      next_call.call(options.with(cancellation:))
       raise 'Worker crashed'
     end)
     manager = Banking::BugWorkerManager.new(@env.client, Banking::Activities.all(@backend, @bank), @control,
                                             logger: Logger.new(nil), worker_options: { plugins: [crash] })
-    # Its own queue: the SDK keeps a Worker that never ran registered on it.
     queue = "bug-crash-#{SecureRandom.uuid}"
     @control.set([queue, V1])
     manager.sync
 
     wait_for('the failed Worker to be removed', timeout: 20) { manager.versions.empty? }
     assert_equal ["#{queue} v1-bug started", "#{queue} v1-bug stopped"], @control.reports
+
+    # The next check starts a new Worker on that queue.
+    manager.sync
+    assert_equal({ queue => V1 }, manager.versions)
+    assert_equal ["#{queue} v1-bug started", "#{queue} v1-bug stopped", "#{queue} v1-bug started"], @control.reports
+    sleep 0.5
+    assert_equal({ queue => V1 }, manager.versions, 'the new Worker keeps running')
   ensure
     manager&.stop_all
   end

@@ -50,8 +50,9 @@ module Banking
         info.attempt
       end
 
-      # Stands in for work that takes a while. An Activity cancellation
-      # interrupts it.
+      # Stands in for work that takes a while. A Worker shutdown interrupts it,
+      # as it does an HTTP call. A Workflow cancel doesn't reach these
+      # Activities, because they don't heartbeat.
       def pause(seconds)
         sleep(seconds)
       end

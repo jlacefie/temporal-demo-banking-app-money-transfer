@@ -79,7 +79,7 @@ module Banking
       @sync_lock.synchronize do
         wanted = @control.bug_queues.to_h { |q| [q.task_queue, q.version] }
         stale = @lock.synchronize { @running.reject { |queue, r| wanted[queue] == r.version }.keys }
-        stale.each { |queue| stop_workers([queue]) }
+        stop_workers(stale)
         wanted.each do |queue, version|
           next if @lock.synchronize { @running.key?(queue) }
 
