@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Runs the Bug in Workflow scenario's Workers: one per browser, each on that browser's own Task
- * Queue, so "Deploy fixed Worker" in one browser changes only that browser's Worker.
+ * Queue, so "Deploy code fix" in one browser changes only that browser's Worker.
  *
  * <p>Every couple of seconds it asks the API which queues to run and with which version of the
  * code: v1 has the bug, v2 has the fix. For a new queue it starts a Worker. When a queue's version

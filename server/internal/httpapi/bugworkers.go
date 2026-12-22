@@ -11,7 +11,7 @@ import (
 )
 
 // Bug in Workflow runs each browser's transfers on that browser's own Task
-// Queue, so "Deploy fixed Worker" changes the Worker for that browser alone.
+// Queue, so "Deploy code fix" changes the Worker for that browser alone.
 //
 // The server decides which version of the Workflow code each queue should run
 // (v1 has the bug, v2 has the fix). Each Worker process asks for that list,

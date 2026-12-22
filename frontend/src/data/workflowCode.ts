@@ -296,7 +296,7 @@ const javaCode: CodeLine[] = [
 const javaBugCode: CodeLine[] = [
   { text: "public class AccountTransferWorkflowRecoverableFailureImpl", indent: 0 },
   { text: "    implements AccountTransferWorkflowRecoverableFailure {", indent: 2 },
-  { text: "  // The bug. Deploy fixed Worker runs version 2, without it.", indent: 1, isComment: true },
+  { text: "  // The bug. Deploy code fix runs version 2, without it.", indent: 1, isComment: true },
   { text: "  private static final boolean SIMULATE_BUG = true;", indent: 1, removedByFix: true },
   { text: "", indent: 0, isBlank: true },
   { text: "  @Override", indent: 1, isDecorator: true },

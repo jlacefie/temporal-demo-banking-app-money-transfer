@@ -11,7 +11,7 @@ The demo makes five problems visible:
 - **A bank API goes down partway through a transfer.** The withdrawal call fails four times and then recovers. The Workflow retries it on a backoff and the transfer finishes. Beat 2 shows it.
 - **The money left one account and can't reach the other.** The deposit is rejected for good, so the Workflow reverses the withdrawal. Beat 3 shows it.
 - **Some transfers need a person to approve them before the money moves.** The Workflow waits for a bank employee's approval, with a 30-second deadline. Beat 4 shows it.
-- **A bug in the transfer code.** The transfer pauses where the bug is instead of failing, and finishes once the fix is deployed. Beat 5 shows it, with a **Deploy fixed Worker** button.
+- **A bug in the transfer code.** The transfer pauses where the bug is instead of failing, and finishes once the fix is deployed. Beat 5 shows it, with a **Deploy code fix** button.
 - **The server running the transfer code crashes.** The transfer waits, and carries on from its last finished step when a Worker comes back. Beat 8 shows it, in a crashable environment or locally.
 
 ## Before you start
@@ -43,7 +43,7 @@ The banner keeps you on the review screen with your accounts and amount, so you 
 
 To crash the Worker (beat 8), press **Create crashable environment** on the demo's catalog page, wait for **Running**, and press **Open environment**. It's your own copy of the app with its own Worker and its own Temporal dev server, so **Temporal UI** there opens that environment's Temporal UI, not the shared Namespace. It deletes itself after an hour unless you press **Extend +1h**.
 
-Turning on encryption (beat 7) needs a local run. **Deploy fixed Worker** (beat 5) works wherever the Worker has it; for now that's the Java Worker only, so on tmprl-demo.cloud, which runs the Python Worker, use a local run for beat 5 until the Python Worker has it.
+Turning on encryption (beat 7) needs a local run. **Deploy code fix** (beat 5) works wherever the Worker has it; for now that's the Java Worker only, so on tmprl-demo.cloud, which runs the Python Worker, use a local run for beat 5 until the Python Worker has it.
 
 ## Start it
 
@@ -123,14 +123,14 @@ Don't use this beat to show compensation. If no one approves in 30 seconds, the 
 ### 5. A bug pauses the transfer until you deploy a fix (Bug in Workflow)
 
 1. Pick **Bug in Workflow** and send a transfer.
-2. **Withdraw funds** completes, and then nothing else happens. The phone stays on "Processing transfer…". **Behind the scenes** shows **Stuck on a bug in the Workflow code**, and the **Workers on Task Queue** card shows **Worker v1 (bug)** polling your own Task Queue, `MoneyTransfer-bug-<your session tag>`.
+2. **Withdraw funds** completes, and then nothing else happens. The phone stays on "Processing transfer…". **Behind the scenes** shows **Stuck on a bug in the Workflow code**.
 3. Open the execution in the Temporal UI. It's **Running**, and the history shows `WorkflowTaskFailed` with "Simulated bug - fix me!". Temporal retries the Workflow Task with growing waits; the retries aren't added to the history. You have 5 minutes from **Confirm transfer** to deploy the fix: the app starts every Workflow with a 5-minute execution timeout, after which the transfer closes as **Timed Out**.
 4. Say: "That's a bug in our Workflow code, not an outage. Temporal doesn't fail the transfer or lose the withdrawal. The transfer's state lives in Temporal, not in the Worker, so it waits here until a Worker with working code picks it up."
-5. Press **Deploy fixed Worker**. Worker v1 stops, and **Worker v2 (fixed)** starts polling the same Task Queue. The code panel strikes through the lines the fix removes.
+5. Press **Deploy code fix**. The **Workers on Task Queue** card appears: **Worker v1 (bug)**, which was polling your own Task Queue, `MoneyTransfer-bug-<your session tag>`, shows **Stopped**, and **Worker v2 (fixed)** shows **Polling** on the same queue. The code panel strikes through the lines the fix removes.
 6. At Temporal's next retry of the Workflow Task, Worker v2 replays the history (validate, withdraw) and carries on: deposit, then notification. Early on the retries come every few seconds; after a minute or two the wait can reach about a minute. The phone ends on **Transfer complete**.
 7. Say: "We deployed new code in a new Worker. It had never seen this transfer, but it picked it up after the withdrawal, from the history in Temporal, and didn't withdraw twice."
 
-**Deploy fixed Worker** changes only your own browser's Worker: each browser's Bug in Workflow transfers run on that browser's own Task Queue, so other presenters on the same deployment keep their bug until they deploy. Your next Bug in Workflow transfer starts on Worker v1 again. A server setting caps how many browsers run this scenario at once (`BANKING_MAX_BUG_WORKERS`, default 10); past it, the review screen shows "Bug in Workflow is busy with other presenters' demos; try again shortly".
+**Deploy code fix** changes only your own browser's Worker: each browser's Bug in Workflow transfers run on that browser's own Task Queue, so other presenters on the same deployment keep their bug until they deploy. Your next Bug in Workflow transfer starts on Worker v1 again. A server setting caps how many browsers run this scenario at once (`BANKING_MAX_BUG_WORKERS`, default 10); past it, the review screen shows "Bug in Workflow is busy with other presenters' demos; try again shortly".
 
 How it works: the Worker process asks the server every 2 seconds which browsers' queues to run, and with which version (v1 has the bug, v2 has the fix). It runs one small Worker per queue, stops the old one before it starts the new one, and reports each start and stop for the **Workers** card. No Workflow code reads this state. In Java, see `BugWorkerManager.java`, `AccountTransferWorkflowRecoverableFailureImpl.java` (v1) and `AccountTransferWorkflowRecoverableFailureFixedImpl.java` (v2).
 

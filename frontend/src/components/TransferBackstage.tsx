@@ -23,7 +23,7 @@ const WORKFLOW_STEPS: StepDef[] = [
   { key: 'validate', label: 'Validate transfer', service: 'Bank service' },
   { key: 'approval_wait', label: 'Await approval', service: 'Signal from a bank employee', onlyIfReported: true },
   { key: 'withdraw', label: 'Withdraw funds', service: 'Bank service' },
-  { key: 'deploy_fix', label: 'Deploy fixed Worker', service: 'Worker v2', onlyIfReported: true },
+  { key: 'deploy_fix', label: 'Deploy code fix', service: 'Worker v2', onlyIfReported: true },
   { key: 'deposit', label: 'Deposit funds', service: 'Bank service' },
   { key: 'send_notification_success', label: 'Send notification', service: 'Notification service' },
 ]
@@ -86,7 +86,7 @@ export function TransferBackstage({
   } else if (stuck) {
     banner = (
       <div className="state-banner">
-        <strong>{deploy.status === 'completed' ? 'Fixed Worker is polling' : 'Deploying the fixed Worker'}</strong>
+        <strong>{deploy.status === 'completed' ? 'Code fix deployed' : 'Deploying the code fix'}</strong>
         <span>
           {deploy.status === 'completed'
             ? "The transfer carries on at Temporal's next retry of the failed Workflow Task. The wait between retries grows, so this can take up to a minute."
@@ -145,7 +145,8 @@ export function TransferBackstage({
       executionUrl={executionUrl}
       banner={banner}
     >
-      {bugScenario && events.length > 0 && <BugWorkers finished={finalStatus !== null} />}
+      {/* The Workers explain how the fix arrives, so they show once it's deployed. */}
+      {bugScenario && deploy.status !== 'pending' && <BugWorkers finished={finalStatus !== null} />}
       {compensationSteps.length > 0 && (
         <div className="grid gap-2">
           <p className="eyebrow">Compensation (saga)</p>
@@ -225,7 +226,7 @@ function BugBanner() {
       <span>
         {state === 'error'
           ? "Couldn't deploy. Try again in a second."
-          : 'The Workflow Task fails, so Temporal retries it, and the transfer waits here. The withdrawal is safe in the Event History.'}
+          : 'The Workflow Task fails, so Temporal retries it, and the transfer waits here. The withdrawal is safe in the Event History. Deploy a code fix with the bug removed.'}
       </span>
       <div className="mt-1">
         <button
@@ -234,7 +235,7 @@ function BugBanner() {
           disabled={state === 'sending' || state === 'sent'}
           className="button small primary green"
         >
-          {state === 'idle' || state === 'error' ? 'Deploy fixed Worker' : 'Deploying…'}
+          {state === 'idle' || state === 'error' ? 'Deploy code fix' : 'Deploying…'}
         </button>
       </div>
     </div>

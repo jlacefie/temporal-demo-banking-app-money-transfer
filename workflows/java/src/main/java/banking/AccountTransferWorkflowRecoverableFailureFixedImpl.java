@@ -7,8 +7,8 @@ import banking.Transfers.TransferResult;
 import io.temporal.workflow.Workflow;
 
 /**
- * Version 2 of the Bug in Workflow code: the same Workflow with the bug removed. "Deploy fixed
- * Worker" runs this in a new Worker on the stuck transfer's Task Queue. The new Worker replays the
+ * Version 2 of the Bug in Workflow code: the same Workflow with the bug removed. "Deploy code fix"
+ * runs this in a new Worker on the stuck transfer's Task Queue. The new Worker replays the
  * transfer's history (validate, withdraw), which matches this code, and carries on with the deposit.
  */
 public class AccountTransferWorkflowRecoverableFailureFixedImpl implements AccountTransferWorkflowRecoverableFailure {

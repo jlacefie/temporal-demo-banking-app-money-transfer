@@ -8,7 +8,7 @@ import io.temporal.workflow.Workflow;
 
 /**
  * Version 1 of the Bug in Workflow code, with the bug. Version 2,
- * AccountTransferWorkflowRecoverableFailureFixedImpl, is the fix that "Deploy fixed Worker" runs.
+ * AccountTransferWorkflowRecoverableFailureFixedImpl, is the fix that "Deploy code fix" runs.
  */
 public class AccountTransferWorkflowRecoverableFailureImpl implements AccountTransferWorkflowRecoverableFailure {
     // The bug. To fix it by hand instead, set this to false and restart the Worker:
