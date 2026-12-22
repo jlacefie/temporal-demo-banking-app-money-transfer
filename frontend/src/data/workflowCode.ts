@@ -19,6 +19,8 @@ export interface CodeLine {
   foldHeader?: string;
   /** Bug in Workflow: a line the fix removes, struck through once the fixed Worker is deployed. */
   removedByFix?: boolean;
+  /** The Retry Policy comment, lit while a step is retrying. */
+  retryPolicy?: boolean;
 }
 
 const pythonCode: CodeLine[] = [
@@ -110,10 +112,15 @@ const pythonCode: CodeLine[] = [
 ];
 
 const goCode: CodeLine[] = [
+  { text: "// No RetryPolicy is set, so Activities use Temporal's default Retry Policy:", indent: 0, isComment: true, retryPolicy: true },
+  { text: "// initial interval 1 s, backoff coefficient 2.0 (each wait doubles), maximum", indent: 0, isComment: true, retryPolicy: true },
+  { text: "// interval 100 s, and unlimited maximum attempts. An Activity retries until it", indent: 0, isComment: true, retryPolicy: true },
+  { text: "// succeeds or fails with a non-retryable error. To change any of these, set a", indent: 0, isComment: true, retryPolicy: true },
+  { text: "// RetryPolicy in the Activity Options, for all Activities here or for one.", indent: 0, isComment: true, retryPolicy: true },
+  { text: "var activityOptions = workflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second}", indent: 0 },
+  { text: "", indent: 0, isBlank: true },
   { text: "func AccountTransferWorkflow(ctx workflow.Context, input TransferInput) (TransferResult, error) {", indent: 0 },
-  { text: "  // The default retry policy: Activities retry with growing waits and no", indent: 1, isComment: true },
-  { text: "  // attempt limit, until they succeed or fail with a non-retryable error.", indent: 1, isComment: true },
-  { text: "  ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second})", indent: 1 },
+  { text: "  ctx = workflow.WithActivityOptions(ctx, activityOptions)", indent: 1 },
   { text: "  var a *Activities", indent: 1 },
   { text: "", indent: 0, isBlank: true },
   { text: "  // A bank employee's decision arrives as a Signal", indent: 1, isComment: true },
@@ -210,7 +217,7 @@ const goBugCode: CodeLine[] = [
   { text: "const simulateBug = true", indent: 0, removedByFix: true },
   { text: "", indent: 0, isBlank: true },
   { text: "func AccountTransferWorkflowRecoverableFailure(ctx workflow.Context, input TransferInput) (TransferResult, error) {", indent: 0 },
-  { text: "  ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second})", indent: 1 },
+  { text: "  ctx = workflow.WithActivityOptions(ctx, activityOptions)", indent: 1 },
   { text: "  var a *Activities", indent: 1 },
   { text: "  idempotencyKey, err := newIdempotencyKey(ctx)", indent: 1 },
   { text: "  if err != nil {", indent: 1 },
@@ -303,8 +310,11 @@ const typescriptCode: CodeLine[] = [
 const javaCode: CodeLine[] = [
   { text: "public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {", indent: 0 },
   { text: "", indent: 0, isBlank: true },
-  { text: "  // The default retry policy: Activities retry with growing waits and no", indent: 1, isComment: true },
-  { text: "  // attempt limit, until they succeed or fail with a non-retryable error.", indent: 1, isComment: true },
+  { text: "  // No RetryPolicy is set, so Activities use Temporal's default Retry Policy:", indent: 1, isComment: true, retryPolicy: true },
+  { text: "  // initial interval 1 s, backoff coefficient 2.0 (each wait doubles), maximum", indent: 1, isComment: true, retryPolicy: true },
+  { text: "  // interval 100 s, and unlimited maximum attempts. An Activity retries until it", indent: 1, isComment: true, retryPolicy: true },
+  { text: "  // succeeds or fails with a non-retryable error. To change any of these, set a", indent: 1, isComment: true, retryPolicy: true },
+  { text: "  // RetryPolicy in the Activity Options, for all Activities here or for one.", indent: 1, isComment: true, retryPolicy: true },
   { text: "  private final TransferActivities activities = Workflow.newActivityStub(", indent: 1 },
   { text: "    TransferActivities.class,", indent: 2 },
   { text: "    ActivityOptions.newBuilder().setStartToCloseTimeout(Duration.ofSeconds(5)).build());", indent: 2 },

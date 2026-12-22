@@ -20,9 +20,11 @@ const (
 	approvalSeconds = 30
 )
 
-// activityOptions keeps the default retry policy: Activities retry with
-// growing waits and no attempt limit, until they succeed or fail with a
-// non-retryable error.
+// No RetryPolicy is set, so Activities use Temporal's default Retry Policy:
+// initial interval 1 s, backoff coefficient 2.0 (each wait doubles), maximum
+// interval 100 s, and unlimited maximum attempts. An Activity retries until it
+// succeeds or fails with a non-retryable error. To change any of these, set a
+// RetryPolicy in the Activity Options, for all Activities here or for one.
 var activityOptions = workflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second}
 
 var stepAttribute = temporal.NewSearchAttributeKeyKeyword("Step")

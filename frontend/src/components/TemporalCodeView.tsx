@@ -272,7 +272,12 @@ export function TemporalCodeView({ events, scenario, language, onLanguageChange 
   // a wait stays lit until it clears, whatever else reports in meanwhile.
   const waiting = stepState('approval_wait', events).status === 'waiting'
   const currentStep = waiting ? 'approval_wait' : events.at(-1)?.step
-  const currentStatus = currentStep ? stepState(currentStep, events).status : undefined
+  const current = currentStep ? stepState(currentStep, events) : undefined
+  const currentStatus = current?.status
+  // A step is retrying from its first failure until it completes or fails for good,
+  // including while a later attempt runs. The Retry Policy comment is lit meanwhile.
+  const retrying =
+    currentStatus === 'retrying' || (currentStatus === 'active' && (current?.last?.attempt ?? 1) > 1)
   // Bug in Workflow: once the fixed Worker is deployed, show the lines the fix removed.
   const fixDeployed = scenario === 'bug_in_workflow' && events.some((e) => e.step === 'deploy_fix')
 
@@ -292,9 +297,14 @@ export function TemporalCodeView({ events, scenario, language, onLanguageChange 
   const toggle = (fold: string) =>
     setToggled((prev) => ({ ...prev, [`${run}:${language}:${fold}`]: !isOpen(fold) }))
 
+  // Scroll to the lit step, or, once a step starts retrying, to the Retry Policy
+  // comment, where it stays while later attempts run.
   useEffect(() => {
-    preRef.current?.querySelector('.ln.hl')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [currentStep, currentStatus, language])
+    const target = retrying
+      ? preRef.current?.querySelector('.ln.retry-note')
+      : preRef.current?.querySelector('.ln.hl')
+    target?.scrollIntoView({ block: retrying ? 'start' : 'center', behavior: 'smooth' })
+  }, [currentStep, currentStatus, retrying, language])
 
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const i = LANGUAGES.indexOf(language)
@@ -329,6 +339,18 @@ export function TemporalCodeView({ events, scenario, language, onLanguageChange 
           const lit = currentStep !== undefined && line.step === currentStep
           // Number each line by its place in the excerpt, so hidden lines leave a gap.
           const number = { counterSet: `line ${i}` }
+          if (line.retryPolicy) {
+            return (
+              <span
+                key={i}
+                className={retrying ? 'ln hl retry-note' : 'ln retry-note'}
+                data-status={retrying ? 'retrying' : undefined}
+                style={number}
+              >
+                {tokenizeLine(line.text, SYNTAX[language])}
+              </span>
+            )
+          }
           if (line.foldHeader) {
             const fold = line.foldHeader
             const open = isOpen(fold)

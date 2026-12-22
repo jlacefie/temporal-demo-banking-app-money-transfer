@@ -94,9 +94,10 @@ The **Workflow code** panel is a simplified picture of the Workflow, not a copy 
 2. **Withdraw funds** turns pink with "Withdraw API unavailable" between attempts, and its label counts up **· attempt 2**, **3**, **4**, with a longer pause each time. The fifth attempt succeeds, and the transfer finishes. Locally, the retries took about 17 seconds.
 3. The phone only says "Processing transfer…". The customer never sees the outage.
 4. Say: "The withdrawal service was down for a few seconds. Nobody wrote retry code for that. The Activity has a retry policy, and Temporal retried it with backoff until the service came back."
-5. For proof, open the execution while it's retrying: the pending Activity shows its attempt count and last failure. The Event History doesn't get an event per failed attempt; it records the Activity once, when it finishes.
+5. While it retries, the Retry Policy comment at the top of the code panel lights pink. Say: "We didn't set a Retry Policy, so this Activity uses Temporal's default: the first retry after 1 second, each wait twice the last, up to 100 seconds, with no maximum attempts. Set a Retry Policy in the Activity Options to change any of that, for every Activity or just this one."
+6. For proof, open the execution while it's retrying: the pending Activity shows its attempt count and last failure. The Event History doesn't get an event per failed attempt; it records the Activity once, when it finishes.
 
-The settings say the deposit fails in this scenario. In the code, it's the withdrawal. The retry policy has no attempt limit.
+Two things decide how many attempts you see. The Retry Policy decides when Temporal retries, and it has no attempt limit. The outage decides when a retry gets through: the fake bank fails the first 4 withdraw attempts (`apiDowntimeAttempts` in `server/internal/httpapi/bank.go`), so the 5th succeeds.
 
 ### 3. The deposit is rejected, and the money goes back (Invalid Account)
 
