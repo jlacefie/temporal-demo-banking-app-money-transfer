@@ -226,7 +226,7 @@ function BugBanner() {
       <span>
         {state === 'error'
           ? "Couldn't deploy. Try again in a second."
-          : 'The Workflow Task fails, so Temporal retries it, and the transfer waits here. The withdrawal is safe in the Event History. Deploy a code fix with the bug removed.'}
+          : 'A bug in Workflow code doesn\'t fail the transfer. Temporal pauses it here, keeps the withdrawal, and keeps retrying. Deploy a code fix, and the next retry carries on from where it stopped.'}
       </span>
       <div className="mt-1">
         <button
