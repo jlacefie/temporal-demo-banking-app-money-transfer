@@ -124,7 +124,7 @@ Don't use this beat to show compensation. If no one approves in 30 seconds, the 
 ### 5. A bug pauses the transfer until you deploy a fix (Bug in Workflow)
 
 1. Pick **Bug in Workflow** and send a transfer.
-2. **Withdraw funds** completes, and then nothing else happens. The phone stays on "Processing transfer…". **Behind the scenes** shows **Stuck on a bug in the Workflow code**.
+2. **Withdraw funds** completes, and then nothing else happens. The phone stays on "Processing transfer…". **Behind the scenes** shows **Transfer stuck on a bug**.
 3. Open the execution in the Temporal UI. It's **Running**, and the history shows `WorkflowTaskFailed` with "Simulated bug - fix me!". Temporal retries the Workflow Task with growing waits; the retries aren't added to the history. You have 5 minutes from **Confirm transfer** to deploy the fix: the app starts every Workflow with a 5-minute execution timeout, after which the transfer closes as **Timed Out**.
 4. Say: "That's a bug in our Workflow code, not an outage. Temporal doesn't fail the transfer or lose the withdrawal. The transfer's state lives in Temporal, not in the Worker, so it waits here until a Worker with working code picks it up."
 5. Press **Deploy code fix**. The **Workers on Task Queue** card appears: **Worker v1 (bug)**, which was polling your own Task Queue, `MoneyTransfer-bug-<your session tag>`, shows **Stopped**, and **Worker v2 (fixed)** shows **Polling** on the same queue. The code panel strikes through the lines the fix removes.

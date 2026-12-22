@@ -86,11 +86,11 @@ export function TransferBackstage({
   } else if (stuck) {
     banner = (
       <div className="state-banner">
-        <strong>{deploy.status === 'completed' ? 'Code fix deployed' : 'Deploying the code fix'}</strong>
+        <strong>{deploy.status === 'completed' ? 'Fix deployed' : 'Deploying the fix'}</strong>
         <span>
           {deploy.status === 'completed'
-            ? "The transfer carries on at Temporal's next retry of the failed Workflow Task. The wait between retries grows, so this can take up to a minute."
-            : 'Stopping Worker v1, then starting Worker v2 with the fix on the same Task Queue.'}
+            ? "Worker v2 is running the fixed Workflow. The transfer resumes where it stopped on Temporal's next retry, usually within a minute."
+            : 'Stopping Worker v1 and starting Worker v2 with the fixed Workflow. Watch the Workers list below.'}
         </span>
       </div>
     )
@@ -101,6 +101,17 @@ export function TransferBackstage({
       <div className="state-banner">
         <strong>Compensating</strong>
         <span>The deposit failed, so the Workflow is reversing the withdrawal.</span>
+      </div>
+    )
+  } else if (bugScenario && !finalStatus && deploy.status === 'pending') {
+    // Shown as soon as the scenario is selected, so the audience knows the transfer will stop.
+    banner = (
+      <div className="state-banner">
+        <strong>Bug in Workflow</strong>
+        <span>
+          This Workflow has a bug. The transfer will stop right after the withdrawal. Once you deploy the fix,
+          the Workflow continues from where it stopped and the transfer finishes.
+        </span>
       </div>
     )
   } else if (settings.scenario === 'api_downtime' && !finalStatus) {
@@ -233,11 +244,11 @@ function BugBanner() {
 
   return (
     <div className="state-banner">
-      <strong>Stuck on a bug in the Workflow code</strong>
+      <strong>Transfer stuck on a bug</strong>
       <span>
         {state === 'error'
           ? "Couldn't deploy. Try again in a second."
-          : 'A bug in Workflow code doesn\'t fail the transfer. Temporal pauses it here, keeps the withdrawal, and keeps retrying. Deploy a code fix, and the next retry carries on from where it stopped.'}
+          : "The Workflow hit a bug right after the withdrawal. It's still running and will wait here until you deploy the fix: a new Workflow implementation, under the same Workflow Type, on a new Worker. No money is lost."}
       </span>
       <div className="mt-1">
         <button
