@@ -13,6 +13,11 @@ interface TemporalCodeViewProps {
 
 const LANGUAGES = Object.keys(workflowSnippets) as CodeLanguage[]
 
+/** The steps each scenario is about, so their folds start open. */
+const SCENARIO_STEPS: Partial<Record<TransferScenario, string[]>> = {
+  human_in_the_loop: ['approval_wait'],
+}
+
 interface Syntax {
   comment: string
   keywords: Set<string>
@@ -87,7 +92,7 @@ const SYNTAX: Record<CodeLanguage, Syntax> = {
     constants: new Set(['true', 'false', 'null', 'this']),
     builtins: new Set([
       'Workflow', 'ActivityOptions', 'RetryOptions', 'Duration', 'ActivityFailure',
-      'ApplicationFailure', 'DynamicWorkflow', 'EncodedValues', 'IllegalStateException', 'Object',
+      'ApplicationFailure', 'Boolean', 'DynamicWorkflow', 'EncodedValues', 'IllegalStateException', 'Object',
       'String', 'TransferActivities', 'TransferInput', 'TransferOutput', 'TransferMessages',
     ]),
     methods: new Set([
@@ -269,12 +274,21 @@ export function TemporalCodeView({ events, scenario, language, onLanguageChange 
   const currentStep = waiting ? 'approval_wait' : events.at(-1)?.step
   const currentStatus = currentStep ? stepState(currentStep, events).status : undefined
 
-  // A fold is open if the presenter opened it, or, until they choose, while one of its lines is lit.
-  const isOpen = (fold: string) =>
-    toggled[`${language}:${fold}`] ??
-    code.lines.some((line) => line.fold === fold && currentStep !== undefined && line.step === currentStep)
+  // A presenter's open or close lasts for this transfer only: a new transfer or
+  // scenario goes back to the default.
+  const run = `${scenario}:${events[0]?.transfer_id ?? ''}`
+  // By default a fold is open when its lines matter to this scenario or transfer:
+  // one of its steps has reported, or the scenario is about that step.
+  const opensByDefault = (fold: string) =>
+    code.lines.some(
+      (line) =>
+        line.fold === fold &&
+        line.step !== undefined &&
+        (events.some((e) => e.step === line.step) || SCENARIO_STEPS[scenario]?.includes(line.step))
+    )
+  const isOpen = (fold: string) => toggled[`${run}:${language}:${fold}`] ?? opensByDefault(fold)
   const toggle = (fold: string) =>
-    setToggled((prev) => ({ ...prev, [`${language}:${fold}`]: !isOpen(fold) }))
+    setToggled((prev) => ({ ...prev, [`${run}:${language}:${fold}`]: !isOpen(fold) }))
 
   useEffect(() => {
     preRef.current?.querySelector('.ln.hl')?.scrollIntoView({ block: 'center', behavior: 'smooth' })

@@ -37,7 +37,7 @@ function heroFor(finalStatus: string | null, events: TransferEvent[]): Hero {
     return { status: 'failed', icon: 'clock', title: 'Transfer timed out', subtitle: "It didn't finish in time. Please try again." }
   }
   if (finalStatus === 'failed' && stepState('approval_wait', events).status === 'failed') {
-    return { status: 'failed', icon: 'user', title: 'Transfer not approved', subtitle: "A bank employee didn't approve this transfer in time." }
+    return { status: 'failed', icon: 'user', title: 'Transfer not approved', subtitle: "A bank employee didn't approve this transfer. No money moved." }
   }
   if (finalStatus !== null) {
     return { status: 'failed', icon: 'alert', title: 'Transfer failed', subtitle: "We couldn't complete this transfer. Please try again." }

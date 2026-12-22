@@ -97,7 +97,10 @@ export function TransferBackstage({
     banner = (
       <div className="state-banner is-error">
         <strong>Transfer failed · not approved</strong>
-        <span>The Workflow fails with ApprovalTimeout when the approval window closes. The withdrawal isn't reversed.</span>
+        <span>
+          The Workflow fails with ApprovalDenied when a bank employee denies it, or ApprovalTimeout when
+          the approval window closes. No money moved.
+        </span>
       </div>
     )
   } else if (finalStatus === 'failed') {

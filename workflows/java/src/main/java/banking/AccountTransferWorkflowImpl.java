@@ -28,7 +28,7 @@ public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {
 
     private String step = "";
     private String state = "running";
-    private boolean approved = false;
+    private Boolean approved = null; // null until a bank employee decides
 
     @Override
     public TransferResult transfer(TransferInput input) {
@@ -43,10 +43,13 @@ public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {
             setStep("Approval");
             state = "waiting";
             activities.registerApproval(input);
-            if (!Workflow.await(Duration.ofSeconds(APPROVAL_SECONDS), () -> approved)) {
+            if (!Workflow.await(Duration.ofSeconds(APPROVAL_SECONDS), () -> approved != null)) {
                 activities.removeApproval();
                 throw ApplicationFailure.newNonRetryableFailure(
                         "Approval not received within " + APPROVAL_SECONDS + " seconds", "ApprovalTimeout");
+            }
+            if (!approved) {
+                throw ApplicationFailure.newNonRetryableFailure("Transfer denied by a bank employee", "ApprovalDenied");
             }
             state = "running";
         }
@@ -76,10 +79,15 @@ public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {
         return result;
     }
 
-    // A bank employee approves with the approveTransfer Signal
+    // A bank employee's decision arrives as a Signal
     @Override
     public void approveTransfer() {
         approved = true;
+    }
+
+    @Override
+    public void denyTransfer() {
+        approved = false;
     }
 
     @Override

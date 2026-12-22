@@ -140,6 +140,21 @@ class AccountTransferWorkflowTest {
     }
 
     @Test
+    void aDeniedTransferFailsAtOnceBeforeAnyMoneyMoves() {
+        AccountTransferWorkflow workflow = newWorkflow(AccountTransferWorkflow.class);
+        WorkflowClient.start(workflow::transfer, LARGE);
+        env.sleep(Duration.ofSeconds(5));
+        workflow.denyTransfer();
+
+        var e = assertThrows(WorkflowFailedException.class,
+                () -> WorkflowStub.fromTyped(workflow).getResult(TransferResult.class));
+
+        assertEquals("ApprovalDenied", assertInstanceOf(ApplicationFailure.class, e.getCause()).getType());
+        // No removeApproval call: the transfer ended on the denial, not on the timeout
+        assertEquals(List.of("validate", "registerApproval"), activities.calls);
+    }
+
+    @Test
     void aFailedDepositUndoesTheWithdrawal() {
         activities.depositFails = true;
         AccountTransferWorkflow workflow = newWorkflow(AccountTransferWorkflow.class);

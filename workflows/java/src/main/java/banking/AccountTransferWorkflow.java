@@ -18,6 +18,10 @@ public interface AccountTransferWorkflow {
     @SignalMethod(name = "approveTransfer")
     void approveTransfer();
 
+    /** A bank employee denies a transfer that's over the approval limit. */
+    @SignalMethod(name = "denyTransfer")
+    void denyTransfer();
+
     @QueryMethod(name = "transferStatus")
     TransferStatus transferStatus();
 }
