@@ -56,7 +56,6 @@ public class AccountTransferWorkflowImpl implements AccountTransferWorkflow {
 
         // Withdraw
         setStep("Withdraw");
-        // In API Downtime, the bank API returns errors here and Temporal retries until it's back.
         BankConfirmation withdrawal = activities.withdraw(BankRequest.from(input, idempotencyKey));
 
         // Deposit, and undo the withdrawal if it fails for good

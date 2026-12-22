@@ -88,7 +88,6 @@ func AccountTransferWorkflow(ctx workflow.Context, input TransferInput) (Transfe
 		return TransferResult{}, err
 	}
 	var withdrawal BankConfirmation
-	// In API Downtime, the bank API returns errors here and Temporal retries until it's back.
 	if err := workflow.ExecuteActivity(ctx, a.Withdraw,
 		BankRequest{Account: input.FromAccount, Amount: input.Amount, IdempotencyKey: idempotencyKey},
 	).Get(ctx, &withdrawal); err != nil {

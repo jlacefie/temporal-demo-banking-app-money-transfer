@@ -103,6 +103,17 @@ export function TransferBackstage({
         <span>The deposit failed, so the Workflow is reversing the withdrawal.</span>
       </div>
     )
+  } else if (settings.scenario === 'api_downtime' && !finalStatus) {
+    // Shown as soon as the scenario is selected, so the audience knows the withdraw failures are coming.
+    banner = (
+      <div className="state-banner">
+        <strong>API Downtime</strong>
+        <span>
+          The bank's withdraw API is down for the first few attempts, so Withdraw funds will fail several
+          times. Temporal retries it until the API is back, then the transfer finishes.
+        </span>
+      </div>
+    )
   } else if (finalStatus === 'reversed') {
     banner = (
       <div className="state-banner is-error">
