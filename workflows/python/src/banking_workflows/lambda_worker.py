@@ -1,3 +1,7 @@
+"""Runs the main Worker in AWS Lambda: AccountTransferWorkflow and its
+Activities on the shared Task Queue. Bug in Workflow needs a long-running
+Worker process, which polls each browser's own queue, so it isn't run here."""
+
 from __future__ import annotations
 
 import os

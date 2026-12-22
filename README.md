@@ -62,7 +62,7 @@ make worker WORKER=typescript    # Rebuild and restart it alone
 
 | Language | `WORKER=` | SDK | How one Worker serves six Workflow Types |
 |---|---|---|---|
-| Python | `python` | `temporalio` | `AccountTransferWorkflow`, plus a dynamic Workflow for the other five |
+| Python | `python` | `temporalio` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Go | `go` | `go.temporal.io/sdk` | The same function registered under each name |
 | TypeScript | `typescript` | `@temporalio/*` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Java | `java` | `io.temporal:temporal-sdk` | `DynamicWorkflow` |
@@ -167,11 +167,11 @@ Codec Server (optional, ENCRYPT=1 only)
     +-- POST /decode — decrypts payloads for Temporal UI
 ```
 
-The Python Worker has two workflow classes:
-- **`AccountTransferWorkflow`** — clean happy path
-- **`AccountTransferWorkflowScenarios`** — `@workflow.defn(dynamic=True)`, branches on workflow type name for the other 5 scenarios
+The Python Worker has two Workflows:
+- **`AccountTransferWorkflow`** in `account_transfer_workflow.py`, for five scenarios on the `MoneyTransfer` queue
+- **Bug in Workflow** in `bug_workflow.py`: a v1 class with the bug and a v2 class with the fix, under one Workflow Type. `bug_workers.py` runs each on a small Worker per browser queue.
 
-The other Workers use one Workflow for all six scenarios, branching the same way.
+The Go and TypeScript Workers split the code the same way. The other Workers use one Workflow for all six scenarios, branching on the Workflow Type.
 
 ## Transfer Flow
 
@@ -220,7 +220,7 @@ The client IP is the TCP peer unless that peer is a trusted proxy; then it is th
 │   └── src/components/    # PhoneFrame, TransferTracker, BankOperations, etc.
 ├── server/                # Go server: the SPA, the browser API and the Workers' callbacks
 ├── workflows/
-│   ├── python/            # Python worker — two workflow classes + activities
+│   ├── python/            # Python worker: the transfer Workflow, the Bug in Workflow code, Activities and tests
 │   │   └── src/banking_workflows/
 │   │       ├── codec.py           # AES-GCM PayloadCodec (used when ENCRYPT=1)
 │   │       └── codec_server.py    # HTTP codec server for Temporal UI decryption
@@ -243,7 +243,7 @@ The client IP is the TCP peer unless that peer is a trusted proxy; then it is th
 
 ```bash
 make dev     # The stack plus a Vite dev server on :5173; the server rebuilds when a file under server/ changes
-make test    # go vet and go test -race on the server; the Go, Java and TypeScript Worker tests; Ruff on the Python Worker; type-check, ESLint and build the frontend
+make test    # go vet and go test -race on the server; the Go, Java, TypeScript and Python Worker tests, with Ruff on the Python Worker; type-check, ESLint and build the frontend
 ```
 
 `make test` doesn't cover the other Workers, and skips the Go tests that start a Temporal dev server; run those with `go test ./...` in `workflows/go` with the `temporal` CLI installed. `make worker WORKER=<language>` compiles one in its image. The excerpts in `frontend/src/data/workflowCode.ts` are copied by hand, so update them when a Workflow changes.

@@ -1,23 +1,23 @@
+"""Runs the money transfer Workflows and Activities."""
+
 from __future__ import annotations
 
 import asyncio
 import dataclasses
 import logging
 import os
+import signal
+from datetime import timedelta
 
 import temporalio.converter
 from temporalio.client import Client, ClientConnectConfig, TLSConfig
 from temporalio.worker import Worker, WorkerConfig
 
-from banking_workflows.account_transfer_workflow import (
-    TASK_QUEUE,
-    AccountTransferWorkflow,
-)
-from banking_workflows.account_transfer_workflow_scenarios import (
-    AccountTransferWorkflowScenarios,
-)
-from banking_workflows.activities import AccountTransferActivities
-
+from banking_workflows.account_transfer_workflow import TASK_QUEUE, AccountTransferWorkflow
+from banking_workflows.activities import TransferActivities
+from banking_workflows.backend import BackendClient
+from banking_workflows.bank import BankClient
+from banking_workflows.bug_workers import BugWorkerManager
 
 _TRUE_ENV_VALUES = {"1", "true", "yes", "on"}
 
@@ -35,16 +35,12 @@ def _first_env(*names: str) -> str:
 
 
 def build_data_converter() -> temporalio.converter.DataConverter:
-    encrypt = _env_enabled("BANKING_ENCRYPT")
-
     data_converter = temporalio.converter.default()
-    if encrypt:
+    if _env_enabled("BANKING_ENCRYPT"):
         from banking_workflows.codec import EncryptionCodec
 
         print("Encrypting payloads")
-        data_converter = dataclasses.replace(
-            data_converter, payload_codec=EncryptionCodec()
-        )
+        data_converter = dataclasses.replace(data_converter, payload_codec=EncryptionCodec())
     return data_converter
 
 
@@ -86,22 +82,21 @@ def build_client_connect_config(
     return kwargs
 
 
-def build_worker_config() -> WorkerConfig:
-    task_queue = os.getenv("TEMPORAL_TASK_QUEUE") or TASK_QUEUE
-    activities = AccountTransferActivities()
+def build_activities() -> tuple[TransferActivities, BackendClient]:
+    """The Activities, with clients for the API and the bank at BANKING_BACKEND_URL."""
+    backend_url = os.getenv("BANKING_BACKEND_URL", "")
+    backend = BackendClient(backend_url)
+    return TransferActivities(backend, BankClient(backend_url)), backend
 
+
+def build_worker_config(activities: TransferActivities | None = None) -> WorkerConfig:
+    """The main Worker: every scenario but Bug in Workflow, on the shared queue."""
+    if activities is None:
+        activities, _ = build_activities()
     return {
-        "task_queue": task_queue,
-        "workflows": [AccountTransferWorkflow, AccountTransferWorkflowScenarios],
-        "activities": [
-            activities.validate,
-            activities.withdraw,
-            activities.deposit,
-            activities.sendNotification,
-            activities.undoWithdraw,
-            activities.registerApproval,
-            activities.removeApproval,
-        ],
+        "task_queue": os.getenv("TEMPORAL_TASK_QUEUE") or TASK_QUEUE,
+        "workflows": [AccountTransferWorkflow],
+        "activities": activities.all(),
     }
 
 
@@ -113,10 +108,36 @@ async def run_worker(client: Client | None = None) -> None:
     if client is None:
         client = await build_client()
 
-    worker_config = build_worker_config()
-    worker = Worker(client, **worker_config)
-    print(f"Worker started, listening on task queue: {worker_config['task_queue']}")
-    await worker.run()
+    activities, backend = build_activities()
+    worker_config = build_worker_config(activities)
+    worker = Worker(client, **worker_config, graceful_shutdown_timeout=timedelta(seconds=10))
+
+    # On SIGTERM (a deploy, a Kubernetes rollout) or Ctrl-C, stop polling and
+    # give in-flight Activities up to graceful_shutdown_timeout to finish.
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:  # Windows: Ctrl-C raises KeyboardInterrupt instead.
+            pass
+
+    running = asyncio.create_task(worker.run())
+    # If the main Worker fails, stop the Bug in Workflow Workers as well.
+    running.add_done_callback(lambda _: stop.set())
+    print(f"Python worker started, listening on task queue: {worker_config['task_queue']}")
+
+    # Bug in Workflow runs on each browser's own queue, with its own Worker.
+    # run returns once stop is set, after stopping those Workers.
+    await BugWorkerManager(client, activities, backend).run(stop)
+
+    if not running.done():
+        await worker.shutdown()
+    try:
+        await running
+    finally:
+        await backend.close()
+        await activities.bank.close()
 
 
 def main() -> None:
