@@ -62,9 +62,21 @@ public sealed class BackendClient : IBugControl, IDisposable
         http = NewHttpClient(CallbackTimeout);
     }
 
-    /// <summary>An HTTP client whose every call, connection and body included, ends within timeout.</summary>
+    /// <summary>
+    /// An HTTP client whose every call, connection and body included, ends
+    /// within timeout. Connections are renewed every 2 minutes, so a long-lived
+    /// Worker sees DNS changes, and a reply over 1 MiB fails.
+    /// </summary>
     internal static HttpClient NewHttpClient(TimeSpan timeout) =>
-        new(new SocketsHttpHandler { MaxConnectionsPerServer = MaxConnectionsPerHost }) { Timeout = timeout };
+        new(new SocketsHttpHandler
+        {
+            MaxConnectionsPerServer = MaxConnectionsPerHost,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        })
+        {
+            Timeout = timeout,
+            MaxResponseContentBufferSize = 1 << 20,
+        };
 
     /// <summary>Sends a step update.</summary>
     public Task EmitAsync(string workflowId, StepEvent update, CancellationToken token = default)

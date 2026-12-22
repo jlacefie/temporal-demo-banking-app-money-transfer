@@ -16,7 +16,7 @@ namespace Banking.Tests;
 /// Stands in for the Activities: records which ran, in order, and what they
 /// were given.
 /// </summary>
-public class FakeActivities(bool depositFails = false)
+public class FakeActivities(bool depositFails = false, bool depositHangs = false)
 {
     private readonly List<string> calls = [];
 
@@ -51,6 +51,12 @@ public class FakeActivities(bool depositFails = false)
     {
         await Ran("Deposit");
         Keys.Add(request.IdempotencyKey);
+        // Heartbeats until the Activity is cancelled.
+        while (depositHangs)
+        {
+            ActivityExecutionContext.Current.Heartbeat();
+            await Task.Delay(100, ActivityExecutionContext.Current.CancellationToken);
+        }
         if (depositFails)
         {
             throw new ApplicationFailureException("Account is invalid", "BankRejected", nonRetryable: true);
@@ -174,6 +180,25 @@ public sealed class WorkflowTests : IAsyncLifetime
         Assert.Equal("Account is invalid", failure.Message);
         Assert.Equal(["Validate", "Withdraw", "Deposit", "UndoWithdraw"], fake.Calls);
         Assert.Equal("CONF-W", fake.Undone);
+    }
+
+    [Fact]
+    public async Task DoesntUndoTheWithdrawalWhenTheTransferIsCancelledDuringTheDeposit()
+    {
+        var fake = new FakeActivities(depositHangs: true);
+        using var worker = NewWorker(fake);
+        await worker.ExecuteAsync(async () =>
+        {
+            var handle = await StartAsync(worker, Small);
+            await WaitForAsync("the deposit to start", () => fake.Calls.Contains("Deposit"));
+            await handle.CancelAsync();
+            var e = await Assert.ThrowsAsync<WorkflowFailedException>(() => handle.GetResultAsync());
+            Assert.IsType<CanceledFailureException>(e.InnerException);
+            Assert.Equal(WorkflowExecutionStatus.Canceled, (await handle.DescribeAsync()).Status);
+        });
+
+        // A cancellation isn't a deposit failure, so nothing is undone.
+        Assert.DoesNotContain("UndoWithdraw", fake.Calls);
     }
 
     [Fact]

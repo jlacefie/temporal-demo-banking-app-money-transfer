@@ -43,6 +43,11 @@ var activities = new TransferActivities(backend, bank);
 using var shutdown = new CancellationTokenSource();
 void OnSignal(PosixSignalContext context)
 {
+    // A second Ctrl-C quits at once, without waiting for the Workers.
+    if (shutdown.IsCancellationRequested && context.Signal == PosixSignal.SIGINT)
+    {
+        return;
+    }
     // Let the Workers stop before the process exits.
     context.Cancel = true;
     shutdown.Cancel();

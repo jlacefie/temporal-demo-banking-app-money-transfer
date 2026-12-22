@@ -89,7 +89,7 @@ public sealed class BugWorkerManager(
             {
                 wanted[queue.TaskQueue] = queue.Version;
             }
-            foreach (var (queue, worker) in running.ToList())
+            foreach (var (queue, worker) in Snapshot())
             {
                 if (!wanted.TryGetValue(queue, out var version) || version != worker.Version)
                 {
@@ -98,7 +98,12 @@ public sealed class BugWorkerManager(
             }
             foreach (var (queue, version) in wanted)
             {
-                if (running.ContainsKey(queue))
+                bool started;
+                lock (running)
+                {
+                    started = running.ContainsKey(queue);
+                }
+                if (started)
                 {
                     continue;
                 }
@@ -136,11 +141,23 @@ public sealed class BugWorkerManager(
         await gate.WaitAsync();
         try
         {
-            await Task.WhenAll(running.Keys.ToList().Select(StopAsync));
+            await Task.WhenAll(Snapshot().Select(r => StopAsync(r.Key)));
         }
         finally
         {
             gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// A copy of the running Workers. A Worker that fails removes itself from
+    /// another thread, so every read takes the lock.
+    /// </summary>
+    private List<KeyValuePair<string, Running>> Snapshot()
+    {
+        lock (running)
+        {
+            return [.. running];
         }
     }
 
@@ -176,14 +193,16 @@ public sealed class BugWorkerManager(
         {
             running[queue] = worker;
         }
-        worker.Task = RunWorkerAsync(queue, worker);
+        // Report before the Worker runs, so a Worker that fails at once can't
+        // report "stopped" first.
         await control.ReportWorkerAsync(queue, identity, version, "started");
+        worker.Task = RunWorkerAsync(queue, worker);
         logger.LogInformation("Bug in Workflow: started Worker {Identity} on {TaskQueue}", identity, queue);
     }
 
     private async Task RunWorkerAsync(string queue, Running worker)
     {
-        // Run the Worker off the caller's stack, so StartAsync returns once it is polling.
+        // Return to StartAsync at once; the Worker runs on until it is stopped or fails.
         await Task.Yield();
         try
         {
@@ -210,6 +229,7 @@ public sealed class BugWorkerManager(
             if (listed)
             {
                 worker.Worker.Dispose();
+                worker.Stop.Dispose();
                 await control.ReportWorkerAsync(queue, worker.Identity, worker.Version, "stopped");
             }
         }
