@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BackstagePanel, StepList, type Step } from '../kit'
 import { stepState } from '../transferSteps'
-import type { Settings, TransferEvent } from '../types'
+import type { Settings, TransferEvent, TransferScenario } from '../types'
 
 interface TransferBackstageProps {
   events: TransferEvent[]
@@ -32,6 +32,34 @@ const COMPENSATION_STEPS: StepDef[] = [
   { key: 'undo_withdraw', label: 'Undo withdrawal', service: 'Bank service' },
   { key: 'send_notification_failure', label: 'Notify failure', service: 'Notification service' },
 ]
+
+/** What each scenario is about to show, at the top of Behind the Scenes until the transfer ends. */
+const SCENARIO_BOXES: Record<TransferScenario, { title: string; text: string }> = {
+  happy_path: {
+    title: 'Happy Path',
+    text: 'A normal transfer. The Workflow validates it, withdraws, deposits, and sends a notification. Every step succeeds.',
+  },
+  advanced_visibility: {
+    title: 'Advanced Visibility',
+    text: 'Every transfer records its current step in the Step Search Attribute. Open Temporal UI and filter Workflows by Step to find transfers at any step.',
+  },
+  human_in_the_loop: {
+    title: 'Human-in-the-Loop',
+    text: "Transfers over $1,000 need a bank employee's approval. The Workflow waits up to 30 seconds for you to approve or deny. If nobody answers in time, the transfer fails and no money moves.",
+  },
+  api_downtime: {
+    title: 'API Downtime',
+    text: "The bank's withdraw API is down for the first few attempts, so Withdraw funds will fail several times. Temporal retries it until the API is back, then the transfer finishes.",
+  },
+  bug_in_workflow: {
+    title: 'Bug in Workflow',
+    text: 'This Workflow has a bug. The transfer will stop right after the withdrawal. Once you deploy the fix, the Workflow continues from where it stopped and the transfer finishes.',
+  },
+  invalid_account: {
+    title: 'Invalid Account',
+    text: 'The transfer goes to an account the bank refuses. The withdrawal succeeds, then the deposit fails for good. The Workflow undoes the withdrawal, so the money goes back to the source account.',
+  },
+}
 
 const LEGEND = ['pending', 'active', 'waiting', 'retrying', 'completed', 'failed'] as const
 
@@ -80,6 +108,7 @@ export function TransferBackstage({
     !events.some((e) => e.step === 'deposit')
   const deploy = stepState('deploy_fix', events)
 
+  const scenarioBox = SCENARIO_BOXES[settings.scenario]
   let banner = null
   if (stuck && deploy.status === 'pending') {
     banner = <BugBanner />
@@ -103,26 +132,12 @@ export function TransferBackstage({
         <span>The deposit failed, so the Workflow is reversing the withdrawal.</span>
       </div>
     )
-  } else if (bugScenario && !finalStatus && deploy.status === 'pending') {
-    // Shown as soon as the scenario is selected, so the audience knows the transfer will stop.
+  } else if (scenarioBox && !finalStatus && !(bugScenario && deploy.status !== 'pending')) {
+    // Shown as soon as the scenario is selected, so the audience knows what's about to happen.
     banner = (
       <div className="state-banner">
-        <strong>Bug in Workflow</strong>
-        <span>
-          This Workflow has a bug. The transfer will stop right after the withdrawal. Once you deploy the fix,
-          the Workflow continues from where it stopped and the transfer finishes.
-        </span>
-      </div>
-    )
-  } else if (settings.scenario === 'api_downtime' && !finalStatus) {
-    // Shown as soon as the scenario is selected, so the audience knows the withdraw failures are coming.
-    banner = (
-      <div className="state-banner">
-        <strong>API Downtime</strong>
-        <span>
-          The bank's withdraw API is down for the first few attempts, so Withdraw funds will fail several
-          times. Temporal retries it until the API is back, then the transfer finishes.
-        </span>
+        <strong>{scenarioBox.title}</strong>
+        <span>{scenarioBox.text}</span>
       </div>
     )
   } else if (finalStatus === 'reversed') {
