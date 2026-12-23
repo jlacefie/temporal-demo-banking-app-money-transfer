@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace Banking;
 
-use Temporal\Internal\Workflow\ActivityProxy;
 use Temporal\Workflow;
 use Temporal\Workflow\ReturnType;
 use Temporal\Workflow\WorkflowInterface;
@@ -25,7 +24,8 @@ final class AccountTransferWorkflowRecoverableFailure
     // restart the Worker: the stuck transfer carries on from where it stopped.
     public const SIMULATE_BUG = true;
 
-    private ActivityProxy|TransferActivitiesInterface $activities;
+    /** @var TransferActivitiesInterface the Activities, called through Temporal */
+    private object $activities;
 
     public function __construct()
     {
@@ -75,7 +75,8 @@ final class AccountTransferWorkflowRecoverableFailure
 #[WorkflowInterface]
 final class AccountTransferWorkflowRecoverableFailureFixed
 {
-    private ActivityProxy|TransferActivitiesInterface $activities;
+    /** @var TransferActivitiesInterface the Activities, called through Temporal */
+    private object $activities;
 
     public function __construct()
     {

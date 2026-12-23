@@ -9,14 +9,33 @@ declare(strict_types=1);
 
 use Banking\BackendClient;
 use Banking\BugWorkerManager;
+use Banking\BugWorkerPidFile;
 use Banking\RoadRunnerLauncher;
+use Banking\StderrLogger;
 
 require __DIR__ . '/vendor/autoload.php';
 
+// Workers that an earlier run of this script left behind (it was killed, or
+// hit a fatal error) still poll their queues. Stop them before starting new
+// ones, so two versions never poll one queue.
+$pidFile = BugWorkerPidFile::default();
+$leftovers = $pidFile->stopLeftovers();
+if ($leftovers !== []) {
+    (new StderrLogger())->warning('Bug in Workflow: stopped Workers left by an earlier run: ' . \implode(', ', $leftovers));
+}
+
 $manager = new BugWorkerManager(
     new BackendClient(\getenv('BANKING_BACKEND_URL') ?: ''),
-    new RoadRunnerLauncher([\getenv('BANKING_RR_BINARY') ?: 'rr', 'serve', '-c', '.rr.bug.yaml'], __DIR__),
+    new RoadRunnerLauncher(
+        [\getenv('BANKING_RR_BINARY') ?: 'rr', 'serve', '-c', '.rr.bug.yaml'],
+        __DIR__,
+        pidFile: $pidFile,
+        rpcDir: \sys_get_temp_dir(),
+    ),
 );
+
+// However this script ends (a fatal error, exit()), don't leave Workers running.
+\register_shutdown_function(static fn() => $manager->killAll());
 
 // On SIGTERM (a deploy, docker stop) or Ctrl-C, stop every Bug in Workflow
 // Worker at the same time; each gives its in-flight Activities a few seconds.

@@ -799,7 +799,7 @@ const phpBugCode: CodeLine[] = [
   { text: "#[WorkflowInterface]", indent: 0, isDecorator: true },
   { text: "final class AccountTransferWorkflowRecoverableFailure", indent: 0 },
   { text: "{", indent: 0 },
-  { text: "  // The bug. Deploy code fix runs version 2, without it.", indent: 1, isComment: true },
+  { text: "  // SIMULATE_BUG is the bug. To fix it by hand instead, set this to false.", indent: 1, isComment: true },
   { text: "  public const SIMULATE_BUG = true;", indent: 1, removedByFix: true },
   { text: "", indent: 0, isBlank: true },
   { text: "  #[WorkflowMethod(name: 'AccountTransferWorkflowRecoverableFailure')]", indent: 1, isDecorator: true },

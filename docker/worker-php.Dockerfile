@@ -25,8 +25,17 @@ ARG TARGETARCH
 # read the saved histories' JSON.
 RUN apk add --no-cache php84-pecl-grpc php84-bcmath php84-dom php84-xml php84-xmlwriter php84-simplexml \
         gcompat libstdc++ curl
-RUN curl -fsSL "https://github.com/temporalio/sdk-java/releases/download/v1.42.0/temporal-test-server_1.42.0_linux_${TARGETARCH}.tar.gz" \
-        | tar -xz --strip-components=1 -C /app
+# The download is checked against the checksum of each architecture's file.
+RUN case "${TARGETARCH}" in \
+        amd64) sum=ccef8814fe9207483ffd21db3588455f85f5cbf47b53c43e66e87d7afd0fd334 ;; \
+        arm64) sum=59394bb97827df1f34be0a12000ddc76e20ac9c1a8a494a6999a4369047985ab ;; \
+        *) echo "No test server checksum for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/test-server.tar.gz \
+        "https://github.com/temporalio/sdk-java/releases/download/v1.42.0/temporal-test-server_1.42.0_linux_${TARGETARCH}.tar.gz" \
+    && echo "${sum}  /tmp/test-server.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/test-server.tar.gz --strip-components=1 -C /app \
+    && rm /tmp/test-server.tar.gz
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY workflows/php/composer.json workflows/php/composer.lock ./
 RUN composer install --no-scripts --no-autoloader --no-interaction --prefer-dist

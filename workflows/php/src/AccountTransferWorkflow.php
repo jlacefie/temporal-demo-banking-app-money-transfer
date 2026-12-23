@@ -8,7 +8,6 @@ use Temporal\Common\SearchAttributes\SearchAttributeKey;
 use Temporal\Exception\Failure\ActivityFailure;
 use Temporal\Exception\Failure\ApplicationFailure;
 use Temporal\Exception\Failure\CanceledFailure;
-use Temporal\Internal\Workflow\ActivityProxy;
 use Temporal\Workflow;
 use Temporal\Workflow\ReturnType;
 use Temporal\Workflow\SignalMethod;
@@ -25,7 +24,8 @@ final class AccountTransferWorkflow
     private const APPROVAL_LIMIT = 1_000;
     private const APPROVAL_SECONDS = 30;
 
-    private ActivityProxy|TransferActivitiesInterface $activities;
+    /** @var TransferActivitiesInterface the Activities, called through Temporal */
+    private object $activities;
     private bool $decided = false;
     private bool $approved = false;
 

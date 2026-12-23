@@ -50,17 +50,19 @@ final class FakeControl implements BugControlInterface
     }
 }
 
-/** A Worker that takes $stopSeconds to stop, and can crash. */
+/** A Worker that takes $stopSeconds to stop (INF: never by itself), and can crash. */
 final class FakeProcess implements BugWorkerProcess
 {
+    public bool $killed = false;
     private ?float $stopsAt = null;
     private bool $crashed = false;
 
-    public function __construct(private readonly float $stopSeconds) {}
+    /** @param ?\Closure $onWait called when a wait starts, such as to send a second Ctrl-C */
+    public function __construct(private readonly float $stopSeconds, private readonly ?\Closure $onWait = null) {}
 
     public function isRunning(): bool
     {
-        return !$this->crashed && ($this->stopsAt === null || \microtime(true) < $this->stopsAt);
+        return !$this->crashed && !$this->killed && ($this->stopsAt === null || \microtime(true) < $this->stopsAt);
     }
 
     public function requestStop(): void
@@ -70,14 +72,18 @@ final class FakeProcess implements BugWorkerProcess
 
     public function wait(float $seconds): void
     {
-        while ($this->isRunning()) {
+        if ($this->onWait !== null) {
+            ($this->onWait)();
+        }
+        $deadline = \microtime(true) + $seconds;
+        while ($this->isRunning() && \microtime(true) < $deadline) {
             \usleep(10_000);
         }
     }
 
     public function kill(): void
     {
-        $this->crashed = true;
+        $this->killed = true;
     }
 
     public function crash(): void
@@ -90,11 +96,13 @@ final class FakeLauncher implements BugWorkerLauncher
 {
     /** @var array<string, FakeProcess> the latest Worker of each queue */
     public array $started = [];
+    /** Passed to each new Worker: called when the manager starts waiting for it to stop. */
+    public ?\Closure $onWait = null;
 
     public function __construct(private readonly float $stopSeconds = 0.0) {}
 
     public function start(string $taskQueue, string $version, string $identity): BugWorkerProcess
     {
-        return $this->started[$taskQueue] = new FakeProcess($this->stopSeconds);
+        return $this->started[$taskQueue] = new FakeProcess($this->stopSeconds, $this->onWait);
     }
 }

@@ -37,6 +37,14 @@ final class BugWorkerManager
     /** @var array<string, array{version: string, identity: string, process: BugWorkerProcess}> by queue */
     private array $running = [];
 
+    /**
+     * The Workers that stopWorkers() asked to stop and is waiting for, so a
+     * second Ctrl-C during that wait can kill them too.
+     *
+     * @var array<string, array{version: string, identity: string, process: BugWorkerProcess}> by queue
+     */
+    private array $stopping = [];
+
     private bool $stopped = false;
 
     public function __construct(
@@ -123,13 +131,18 @@ final class BugWorkerManager
         $this->stopWorkers(\array_keys($this->running));
     }
 
-    /** Stops every Worker at once, without waiting for in-flight tasks: a second Ctrl-C. */
+    /**
+     * Stops every Worker at once, without waiting for in-flight tasks: a
+     * second Ctrl-C, or this process ending. That includes the Workers a
+     * graceful stop is still waiting for.
+     */
     public function killAll(): void
     {
-        foreach ($this->running as $worker) {
+        foreach ([...\array_values($this->running), ...\array_values($this->stopping)] as $worker) {
             $worker['process']->kill();
         }
         $this->running = [];
+        $this->stopping = [];
     }
 
     private function startWorker(string $queue, string $version): void
@@ -151,20 +164,23 @@ final class BugWorkerManager
      */
     private function stopWorkers(array $queues): void
     {
-        $stopping = [];
+        $batch = [];
         foreach ($queues as $queue) {
             if (isset($this->running[$queue])) {
-                $stopping[$queue] = $this->running[$queue];
+                // Moved to $this->stopping before the wait, so killAll() still
+                // finds it while this waits.
+                $batch[$queue] = $this->stopping[$queue] = $this->running[$queue];
                 unset($this->running[$queue]);
             }
         }
         // Ask every Worker to stop first, then wait for each one.
-        foreach ($stopping as $worker) {
+        foreach ($batch as $worker) {
             $worker['process']->requestStop();
         }
         $deadline = \microtime(true) + self::STOP_SECONDS;
-        foreach ($stopping as $queue => $worker) {
+        foreach ($batch as $queue => $worker) {
             $worker['process']->wait(\max(0.0, $deadline - \microtime(true)));
+            unset($this->stopping[$queue]);
             $this->control->reportWorker((string) $queue, $worker['identity'], $worker['version'], 'stopped');
             $this->logger->info("Bug in Workflow: stopped Worker {$worker['identity']} on {$queue}");
         }

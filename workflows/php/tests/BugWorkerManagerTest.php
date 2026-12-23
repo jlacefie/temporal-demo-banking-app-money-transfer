@@ -6,6 +6,7 @@ namespace Banking\Tests;
 
 use Banking\BugWorkerLauncher;
 use Banking\BugWorkerManager;
+use Banking\BugWorkerPidFile;
 use Banking\RoadRunnerLauncher;
 use Banking\TransferSettings;
 use Psr\Log\NullLogger;
@@ -97,6 +98,25 @@ final class BugWorkerManagerTest extends WorkflowTestCase
         self::assertLessThan(1.8, \microtime(true) - $started);
     }
 
+    public function testKillsTheWorkersAGracefulStopIsWaitingFor(): void
+    {
+        // Workers that never stop by themselves, and a second Ctrl-C
+        // (killAll) as soon as the graceful stop starts waiting for them.
+        $launcher = new FakeLauncher(\INF);
+        $manager = $this->manager($launcher);
+        $launcher->onWait = static fn() => $manager->killAll();
+        $this->control->set(['bug-alice' => self::V1, 'bug-bob' => self::V2]);
+        $manager->sync();
+
+        $started = \microtime(true);
+        $manager->stopAll();
+
+        self::assertTrue($launcher->started['bug-alice']->killed, "alice's Worker was killed");
+        self::assertTrue($launcher->started['bug-bob']->killed, "bob's Worker was killed");
+        self::assertLessThan(1.0, \microtime(true) - $started, 'the stop did not wait out its deadline');
+        self::assertSame([], $manager->versions());
+    }
+
     public function testKeepsCheckingWhenTheApiFails(): void
     {
         $manager = $this->manager(new FakeLauncher());
@@ -149,15 +169,19 @@ final class BugWorkerManagerTest extends WorkflowTestCase
     public function testFinishesTheStuckTransferOnceTheFixedWorkerIsDeployed(): void
     {
         $api = new FakeServer();
+        $pidFile = new BugWorkerPidFile(\tempnam(\sys_get_temp_dir(), 'pids'));
         $manager = $this->manager(new RoadRunnerLauncher(
             [\getenv('ROADRUNNER_BINARY') ?: 'rr', 'serve', '-c', '.rr.bug.yaml'],
             \dirname(__DIR__),
             ['BANKING_BACKEND_URL' => $api->url],
+            $pidFile,
+            \sys_get_temp_dir(),
         ));
         try {
             $queue = 'bug-alice-' . \bin2hex(\random_bytes(4));
             $this->control->set([$queue => self::V1]);
             $manager->sync();
+            self::assertCount(1, $pidFile->pids(), 'the Worker is recorded in the PID file');
 
             $stub = $this->workflowClient->newUntypedWorkflowStub(
                 TransferSettings::BUG_WORKFLOW_TYPE,
@@ -199,6 +223,40 @@ final class BugWorkerManagerTest extends WorkflowTestCase
         } finally {
             $manager->stopAll();
             $api->stop();
+        }
+        self::assertSame([], $pidFile->pids(), 'stopped Workers leave the PID file');
+    }
+
+    public function testStopsTheWorkersAnEarlierRunLeftBehind(): void
+    {
+        $pidFile = new BugWorkerPidFile(\tempnam(\sys_get_temp_dir(), 'pids'));
+        // A leftover Worker, which ignores SIGTERM so the SIGKILL is needed too,
+        // and another program that has the PID of a Worker that is long gone.
+        $leftover = \proc_open(
+            [\PHP_BINARY, '-r', 'pcntl_signal(SIGTERM, SIG_IGN); sleep(60);', '--', '.rr.bug.yaml'],
+            [],
+            $pipes,
+        );
+        $other = \proc_open([\PHP_BINARY, '-r', 'sleep(60);'], [], $pipes);
+        try {
+            $leftoverPid = \proc_get_status($leftover)['pid'];
+            $otherPid = \proc_get_status($other)['pid'];
+            $pidFile->add($leftoverPid);
+            $pidFile->add($otherPid);
+            \usleep(300_000); // Let PHP start and ignore SIGTERM.
+
+            self::assertSame([$leftoverPid], $pidFile->stopLeftovers(0.5));
+
+            $deadline = \microtime(true) + 5;
+            while (\proc_get_status($leftover)['running'] && \microtime(true) < $deadline) {
+                \usleep(20_000);
+            }
+            self::assertFalse(\proc_get_status($leftover)['running'], 'the leftover Worker was killed');
+            self::assertTrue(\proc_get_status($other)['running'], 'the other program was left alone');
+            self::assertSame([], $pidFile->pids());
+        } finally {
+            \proc_terminate($leftover, 9);
+            \proc_terminate($other, 9);
         }
     }
 
