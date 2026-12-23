@@ -87,7 +87,7 @@ reset: ## Terminate running transfers and clear the server's memory (local dev s
 		--query 'ExecutionStatus="Running"' --reason "make reset" --yes
 	docker compose restart backend
 
-test: ## Vet and race-test the server; test the Go, Java, TypeScript, Python, .NET, Ruby and PHP Workers; type-check, lint and build the frontend
+test: ## Vet and race-test the server; test the Go, Java, TypeScript, Python, .NET, Ruby, PHP and Rust Workers; type-check, lint and build the frontend
 	docker build --target test --file docker/server.Dockerfile .
 	docker build --target frontend-test --file docker/server.Dockerfile .
 	docker build --target test --file docker/worker-go.Dockerfile .
@@ -97,6 +97,7 @@ test: ## Vet and race-test the server; test the Go, Java, TypeScript, Python, .N
 	docker build --target test --file docker/worker-dotnet.Dockerfile .
 	docker build --target test --file docker/worker-ruby.Dockerfile .
 	docker build --target test --file docker/worker-php.Dockerfile .
+	docker build --target test --file docker/worker-rust.Dockerfile .
 
 logs: ## Follow the logs of every running service
 	$(COMPOSE) logs --follow

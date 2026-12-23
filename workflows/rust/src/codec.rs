@@ -32,7 +32,9 @@ impl EncryptionCodec {
     }
 
     pub fn enabled() -> bool {
-        let value = std::env::var("BANKING_ENCRYPT").unwrap_or_default().to_lowercase();
+        let value = std::env::var("BANKING_ENCRYPT")
+            .unwrap_or_default()
+            .to_lowercase();
         matches!(value.as_str(), "1" | "true" | "yes" | "on")
     }
 
@@ -73,6 +75,12 @@ impl EncryptionCodec {
     }
 }
 
+impl Default for EncryptionCodec {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 fn failure(message: &str) -> PayloadConversionError {
     PayloadConversionError::EncodingError(message.to_string().into())
 }
@@ -84,7 +92,12 @@ impl PayloadCodec for EncryptionCodec {
         payloads: Vec<Payload>,
     ) -> BoxFuture<'static, Result<Vec<Payload>, PayloadConversionError>> {
         let codec = self.clone();
-        Box::pin(async move { payloads.iter().map(|payload| codec.encrypt(payload)).collect() })
+        Box::pin(async move {
+            payloads
+                .iter()
+                .map(|payload| codec.encrypt(payload))
+                .collect()
+        })
     }
 
     fn decode(
@@ -93,6 +106,11 @@ impl PayloadCodec for EncryptionCodec {
         payloads: Vec<Payload>,
     ) -> BoxFuture<'static, Result<Vec<Payload>, PayloadConversionError>> {
         let codec = self.clone();
-        Box::pin(async move { payloads.into_iter().map(|payload| codec.decrypt(payload)).collect() })
+        Box::pin(async move {
+            payloads
+                .into_iter()
+                .map(|payload| codec.decrypt(payload))
+                .collect()
+        })
     }
 }

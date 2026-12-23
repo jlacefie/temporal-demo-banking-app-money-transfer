@@ -69,7 +69,7 @@ make worker WORKER=typescript    # Rebuild and restart it alone
 | .NET | `dotnet` | `Temporalio` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Ruby | `ruby` | `temporalio` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | PHP | `php` | `temporal/sdk` on RoadRunner | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
-| Rust | `rust` | `temporalio-sdk` | A small type per name, because the SDK has no dynamic Workflows |
+| Rust | `rust` | `temporalio-sdk` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 
 The server starts Workflows and sends Signals by name, so it works with any of them. They share the `MoneyTransfer` Task Queue, the `approveTransfer` Signal, the `transferStatus` Query, the step events and the codec format, so `ENCRYPT=1` works with every language and one codec server decrypts them all. Run one Worker at a time: they poll the same queue and their Activity names differ, so a second language would pick up tasks it can't run.
 
