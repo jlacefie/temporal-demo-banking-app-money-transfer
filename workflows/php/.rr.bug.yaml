@@ -1,0 +1,26 @@
+version: "3"
+
+# One Bug in Workflow Worker, on one browser's queue. bug_workers.php starts it
+# with BANKING_BUG_QUEUE, BANKING_BUG_VERSION and BANKING_BUG_IDENTITY set;
+# worker.php reads them.
+#
+# No RPC section: these Activities don't heartbeat, and many of these
+# processes run at once, so none listens on a port.
+
+server:
+  command: "php worker.php"
+
+temporal:
+  address: ${TEMPORAL_ADDRESS:-localhost:7233}
+  namespace: ${TEMPORAL_NAMESPACE:-default}
+  # One browser's transfers: a small sticky cache.
+  cache_size: 10
+  activities:
+    num_workers: 2
+
+logs:
+  level: warn
+  mode: production
+
+endure:
+  grace_period: 7s

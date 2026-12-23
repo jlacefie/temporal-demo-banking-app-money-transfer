@@ -1,18 +1,49 @@
-FROM ghcr.io/roadrunner-server/roadrunner:3.0.1 AS roadrunner
+FROM ghcr.io/roadrunner-server/roadrunner:3.5.0 AS roadrunner
+FROM composer:2.11.4 AS composer
 
-FROM composer:2 AS vendor
-WORKDIR /app
-COPY workflows/php/composer.json workflows/php/composer.lock ./
-COPY workflows/php/src/ src/
-RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist \
-    --ignore-platform-reqs --optimize-autoloader
-
-FROM php:8.4-cli
-RUN docker-php-ext-install sockets
-
-WORKDIR /app
+# Alpine's PHP 8.4 packages, so the test stage gets the gRPC extension the
+# Temporal client needs without compiling it.
+FROM alpine:3.23.8 AS base
+RUN apk add --no-cache php84 php84-ctype php84-curl php84-iconv php84-mbstring php84-openssl \
+        php84-pcntl php84-phar php84-posix php84-sockets php84-tokenizer \
+    && ln -s /usr/bin/php84 /usr/local/bin/php
 COPY --from=roadrunner /usr/bin/rr /usr/local/bin/rr
-COPY --from=vendor /app/vendor/ vendor/
-COPY workflows/php/ .
+WORKDIR /app
 
+FROM base AS vendor
+COPY --from=composer /usr/bin/composer /usr/local/bin/composer
+COPY workflows/php/composer.json workflows/php/composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --prefer-dist
+COPY workflows/php/src/ src/
+RUN composer dump-autoload --no-dev --classmap-authoritative
+
+# make test: the Worker's tests, with the test packages, Temporal's test server
+# and the gRPC extension for the Temporal client.
+FROM base AS test
+ARG TARGETARCH
+# gcompat runs the test server's glibc build on Alpine. bcmath lets protobuf
+# read the saved histories' JSON.
+RUN apk add --no-cache php84-pecl-grpc php84-bcmath php84-dom php84-xml php84-xmlwriter php84-simplexml \
+        gcompat libstdc++ curl
+RUN curl -fsSL "https://github.com/temporalio/sdk-java/releases/download/v1.42.0/temporal-test-server_1.42.0_linux_${TARGETARCH}.tar.gz" \
+        | tar -xz --strip-components=1 -C /app
+COPY --from=composer /usr/bin/composer /usr/local/bin/composer
+COPY workflows/php/composer.json workflows/php/composer.lock ./
+RUN composer install --no-scripts --no-autoloader --no-interaction --prefer-dist
+COPY workflows/php/ .
+RUN composer dump-autoload && vendor/bin/phpunit
+
+FROM base
+# Only what the Worker runs: no tests or saved histories.
+COPY --from=vendor /app/vendor/ vendor/
+COPY workflows/php/.rr.yaml workflows/php/.rr.bug.yaml workflows/php/worker.php workflows/php/bug_workers.php ./
+COPY workflows/php/src/ src/
+
+# A numeric UID lets Kubernetes' runAsNonRoot check it without a lookup.
+RUN adduser -D -H -u 10001 worker
+USER 10001
+
+# RoadRunner runs directly, so it gets SIGTERM from `docker stop`. It stops the
+# main Worker and bug_workers.php, which stops the Bug in Workflow Workers.
+# BANKING_BACKEND_URL is set in docker-compose.yml
 CMD ["rr", "serve", "-c", ".rr.yaml"]

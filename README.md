@@ -68,7 +68,7 @@ make worker WORKER=typescript    # Rebuild and restart it alone
 | Java | `java` | `io.temporal:temporal-sdk` | `DynamicWorkflow` |
 | .NET | `dotnet` | `Temporalio` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Ruby | `ruby` | `temporalio` | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
-| PHP | `php` | `temporal/sdk` on RoadRunner | A small subclass per name, because the SDK has no dynamic Workflows |
+| PHP | `php` | `temporal/sdk` on RoadRunner | `AccountTransferWorkflow` for five scenarios; Bug in Workflow has its own Workflow on a per-browser queue |
 | Rust | `rust` | `temporalio-sdk` | A small type per name, because the SDK has no dynamic Workflows |
 
 The server starts Workflows and sends Signals by name, so it works with any of them. They share the `MoneyTransfer` Task Queue, the `approveTransfer` Signal, the `transferStatus` Query, the step events and the codec format, so `ENCRYPT=1` works with every language and one codec server decrypts them all. Run one Worker at a time: they poll the same queue and their Activity names differ, so a second language would pick up tasks it can't run.
@@ -268,7 +268,7 @@ make ide WORKER=java     # Temporal, the app and the fake bank; no Worker contai
 | TypeScript | `workflows/typescript/src/worker.ts`, after `npm install` and `npm run build` | `cd workflows/typescript && npm install && npm run build && npm start` |
 | .NET | `workflows/dotnet/BankingWorker.csproj` | `cd workflows/dotnet && dotnet run` |
 | Ruby | `workflows/ruby/worker.rb`, after `bundle install` | `cd workflows/ruby && bundle install && bundle exec ruby worker.rb` |
-| PHP | RoadRunner runs `worker.php`: start `rr serve -c .rr.yaml` in `workflows/php`, after `composer install` | `cd workflows/php && composer install && rr serve -c .rr.yaml` |
+| PHP | RoadRunner runs `worker.php`: start `rr serve -c .rr.yaml` in `workflows/php`, after `composer install`. `rr` must be on your `PATH`, because Bug in Workflow starts one more `rr` per queue | `cd workflows/php && composer install && rr serve -c .rr.yaml` |
 | Rust | `workflows/rust/src/main.rs` (Cargo project) | `cd workflows/rust && cargo run --release` |
 
 Each needs that language's toolchain; see the versions under [Without Docker](#without-docker). Run one Worker at a time. Stop the stack with `make down`.
@@ -290,7 +290,7 @@ BANKING_ENCRYPT=1 BANKING_BACKEND_URL=http://127.0.0.1:8001 uv run --package ban
 uv run --package banking-demo-workflows python -m banking_workflows.codec_server         # Codec server on :8081
 ```
 
-`go run .` builds the server without the app inside, so it answers the API and Vite serves the app. `./scripts/start.sh --worker <language>` picks the Worker. Without Docker that needs the language's own toolchain: Go 1.26, Node 22, JDK 21 with Gradle, .NET 10, Ruby 3.4 with Bundler, PHP 8.4 with Composer and RoadRunner, or Rust 1.92 with `protoc`.
+`go run .` builds the server without the app inside, so it answers the API and Vite serves the app. `./scripts/start.sh --worker <language>` picks the Worker. Without Docker that needs the language's own toolchain: Go 1.26, Node 22, JDK 21 with Gradle, .NET 10, Ruby 3.4 with Bundler, PHP 8.4 with Composer and RoadRunner 3.5 (with the `pcntl` and `sockets` extensions), or Rust 1.92 with `protoc`.
 
 ## Settings
 
